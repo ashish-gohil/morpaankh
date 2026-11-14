@@ -60,22 +60,23 @@ export async function patchState(id, fields) {
 }
 
 /** Merge into the nested flowA sub-state. */
-export async function patchFlowA(id, fields) {
-  const s = (await getState(id)) || {};
-  return patchState(id, { flowA: { ...(s.flowA || {}), ...fields } });
-}
+export const patchFlowA = (id, fields) => patchFlow(id, 'flowA', fields);
 
 /** Merge into the nested flowB sub-state. */
-export async function patchFlowB(id, fields) {
-  const s = (await getState(id)) || {};
-  return patchState(id, { flowB: { ...(s.flowB || {}), ...fields } });
-}
+export const patchFlowB = (id, fields) => patchFlow(id, 'flowB', fields);
 
 /** Merge into the nested flowC sub-state. */
-export async function patchFlowC(id, fields) {
-  const s = (await getState(id)) || {};
-  return patchState(id, { flowC: { ...(s.flowC || {}), ...fields } });
-}
+export const patchFlowC = (id, fields) => patchFlow(id, 'flowC', fields);
+
+/*
+ * The merge happens INSIDE the versioned write, against the row that write is
+ * conditional on. It used to be getState, merge, patchState: three calls, and
+ * the version check covered only patchState's own re-read, so a second writer
+ * landing after getState had its fields overwritten by the stale copy. See
+ * table.mutate for who that second writer is.
+ */
+const patchFlow = (id, key, fields) =>
+  table.mutate(pk(id), 'STATE', (s) => ({ [key]: { ...(s[key] || {}), ...fields } }));
 
 /** True once a side effect has been recorded (idempotency). */
 export async function sideDone(id, action) {

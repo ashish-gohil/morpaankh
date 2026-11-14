@@ -102,8 +102,18 @@ export async function windowOpen(phone, now = new Date(), safetyMinutes = 10) {
 export async function setAwaiting(phone, awaiting) {
   const orderId = String(awaiting?.orderId || '');
   if (!orderId) return patch(phone, { awaiting });
-  const cur = (await getProfile(phone)).awaitingBy || {};
-  return patch(phone, { awaitingBy: { ...cur, [orderId]: { ...awaiting, orderId } }, awaiting: null });
+  /*
+   * mutate, not read-then-patch. The queue serialises by order and this row
+   * is keyed by phone, so two orders for one customer can open a question at
+   * the same moment, and merging a copy of awaitingBy read earlier would drop
+   * whichever question was written in between: the same loss, by a different
+   * door, that keying this by order was meant to end.
+   */
+  return table.mutate(pk(phone), 'PROFILE', (p) => ({
+    phone,
+    awaitingBy: { ...(p.awaitingBy || {}), [orderId]: { ...awaiting, orderId } },
+    awaiting: null,
+  }));
 }
 
 /**
@@ -111,10 +121,11 @@ export async function setAwaiting(phone, awaiting) {
  */
 export async function clearAwaiting(phone, orderId) {
   if (!orderId) return patch(phone, { awaiting: null, awaitingBy: {} });
-  const cur = (await getProfile(phone)).awaitingBy || {};
-  const next = { ...cur };
-  delete next[String(orderId)];
-  return patch(phone, { awaitingBy: next, awaiting: null });
+  return table.mutate(pk(phone), 'PROFILE', (p) => {
+    const next = { ...(p.awaitingBy || {}) };
+    delete next[String(orderId)];
+    return { phone, awaitingBy: next, awaiting: null };
+  });
 }
 
 /**

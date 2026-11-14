@@ -196,4 +196,4 @@ describe('what one COD order costs in calls', () => {
 });
 
 /** Ceilings for the journey above. Lower them when a change earns it. */
-const BUDGET = { reads: 35, writes: 19, shopify: 6, whatsapp: 3 };
+const BUDGET = { reads: 31, writes: 19, shopify: 6, whatsapp: 3 };
