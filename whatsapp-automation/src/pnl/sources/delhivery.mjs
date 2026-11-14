@@ -34,9 +34,7 @@ import { toPaise, rupeesToPaise } from '../../lib/money.mjs';
 import { mapCourierStatus } from '../../domain/courier-status.mjs';
 import { chargesBreakdown } from '../../clients/logistics/delhivery.mjs';
 import { RULES } from '../../../messages/rules.mjs';
-
-const BASE = () =>
-  process.env.DELHIVERY_STAGING === 'true' ? 'https://staging-express.delhivery.com' : 'https://track.delhivery.com';
+import { BASE } from '../../clients/courier.mjs';
 
 /** Delhivery timestamps carry no offset and are IST. */
 const istStamp = (v) => (v ? `${String(v)}+05:30` : null);
@@ -451,4 +449,3 @@ export async function fetchCharges({ shipments, orders = [], config = {}, charge
   return out;
 }
 
-export const _internals = { istStamp, orderTypeOf };

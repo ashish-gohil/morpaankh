@@ -19,9 +19,7 @@
  */
 import { lazy, str, langName } from '../../messages/lang.mjs';
 import { config } from '../config.mjs';
-import { RULES } from '../../messages/rules.mjs';
 import { getState, patchFlowA, runOnce } from '../store/orderState.mjs';
-import { normalizeOrder } from '../domain/order.mjs';
 import { soft } from '../lib/resilience.mjs';
 import { log } from '../log.mjs';
 import { sess, getNorm, getNormByName, ownerAlert } from './send.mjs';
@@ -37,7 +35,6 @@ import {
   describeVariant,
   currentVariantOf,
   colourOfVariant,
-  sizeOfVariant,
 } from '../domain/variantChange.mjs';
 
 // Same local helper the other three flow modules use.
@@ -437,4 +434,3 @@ export function route(orderId, action, deps, phone) {
   return fn(orderId, a, b, deps, phone);
 }
 
-export const MAX_PER_ORDER = RULES.variantChangeMaxPerOrder;

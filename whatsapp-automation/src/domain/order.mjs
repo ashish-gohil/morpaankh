@@ -33,7 +33,7 @@ export function riskTag(tags) {
   return null;
 }
 
-const attrMap = (arr) => Object.fromEntries((arr || []).map((a) => [a.key ?? a.name, a.value]));
+export const attrMap = (arr) => Object.fromEntries((arr || []).map((a) => [a.key ?? a.name, a.value]));
 
 /*
  * The line items the order actually stands at, not the ones it was placed with.

@@ -6,7 +6,7 @@
  *
  *   node scripts/dryrun-render.mjs
  */
-import { TEMPLATES, LEGACY, renderTemplateDef, placeholderOrder } from '../messages/templates.mjs';
+import { TEMPLATES, LEGACY, renderTemplateDef } from '../messages/templates.mjs';
 import { SESSION, renderSession } from '../messages/session.mjs';
 import { renderSubscriberEmail } from '../messages/email.mjs';
 import { escapeHtml } from '../src/domain/subscriberOffer.mjs';

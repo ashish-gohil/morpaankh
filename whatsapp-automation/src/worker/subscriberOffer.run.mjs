@@ -17,18 +17,18 @@
  * Every exit past the SUB row records an `outcome`, which is the only answer
  * the owner will ever get to "why did this person not get their welcome code".
  */
-import { lazy, str, langName, resolveVars, DEFAULT_LANG } from '../../messages/lang.mjs';
+import { lazy, langName, resolveVars, DEFAULT_LANG } from '../../messages/lang.mjs';
 import { config } from '../config.mjs';
 import { SUBSCRIBER_OFFER_TITLE, CART_RECOVERY_TITLE } from '../clients/shopify.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import {
   normalizeCustomer, subscriberEligible, chooseChannel, phoneSkipReason, subscriberOfferGuard,
-  subscriberCode, subscriberVars, landingUrl, escapeHtml, minimumPaise, shopifyMinimumInr,
+  subscriberCode, subscriberVars, escapeHtml, minimumPaise, shopifyMinimumInr,
   onSubscriberAllowlist,
 } from '../domain/subscriberOffer.mjs';
 import { formatExpiresAt, shopperKeys, sameShopper, phoneKey, emailKey, idTail } from '../domain/cart.mjs';
 import { heroImageUrl } from '../domain/order.mjs';
-import { verifiedPhoneFromCustomAttributes, verifiedPhoneFromNoteAttributes, normalizeVerifiedPhone } from '../lib/phone.mjs';
+import { verifiedPhoneFromCustomAttributes, normalizeVerifiedPhone } from '../lib/phone.mjs';
 import { formatINR, toPaise } from '../lib/money.mjs';
 import { randomToken } from '../lib/ids.mjs';
 import { withinWindow, nextWindowTime, addHours } from '../lib/time.mjs';
@@ -1004,11 +1004,3 @@ export async function onOrderCreated(payload, deps) {
   return undefined;
 }
 
-/**
- * The verified phone on an order, for the router.
- *
- * Exported so the router can hand an orders/create payload to this flow
- * without re-deriving it, and so the one spelling of "the number on an order"
- * stays in src/lib/phone.mjs.
- */
-export const orderPhone = (payload) => verifiedPhoneFromNoteAttributes(payload?.note_attributes);

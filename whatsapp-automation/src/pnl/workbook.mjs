@@ -149,8 +149,6 @@ const colLetter = (n) => {
 const rup = (paise) => Math.round(Number(paise)) / 100;
 /** Sum a paise field over rows, treating unknown (null) as nothing. */
 const sumP = (arr, f) => arr.reduce((a, r) => a + (f(r) ?? 0), 0);
-/** How many rows had an unknown where we needed a number. */
-const nullsIn = (arr, f) => arr.filter((r) => f(r) == null).length;
 const round2 = (n) => Math.round(n * 100) / 100;
 
 /*
@@ -1559,7 +1557,7 @@ const ALWAYS_NOTE = 'Offline sales not recorded in Shopify are not included. Boo
 
 function sheetSummary(ctx, t) {
   const ws = ctx.ws['Summary'];
-  const { D, T, ND, RP, CL, MA, DY } = t;
+  const { D, T, ND, RP, CL, MA } = t;
   const a = ctx.a;
   const pay = (x) => `"${x}"`;
 
@@ -1916,7 +1914,7 @@ function normaliseFlags(ctx) {
 
 function sheetDataChecks(ctx, t) {
   const ws = ctx.ws['Data Checks'];
-  const { D, CL, MA, DY, S } = t;
+  const { DY, S } = t;
   const a = ctx.a;
   const m = (paise) => ({ _v: rup(paise), fmt: FMT.money });
   const ok = (cond) => (cond ? 'ok' : 'MISMATCH');

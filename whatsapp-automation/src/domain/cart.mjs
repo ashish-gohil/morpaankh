@@ -9,12 +9,11 @@
 import { str, DEFAULT_LANG, NAME_FALLBACK } from '../../messages/lang.mjs';
 import { toPaise } from '../lib/money.mjs';
 import { verifiedPhoneFromCustomAttributes, VERIFIED_KEY } from '../lib/phone.mjs';
-import { liveLineItems } from './order.mjs';
+import { liveLineItems, attrMap } from './order.mjs';
 import { afterStart } from './eligibility.mjs';
 import { istParts, fromISTWall, addHours, addMinutes, withinWindow, nextWindowTime, formatISTDate } from '../lib/time.mjs';
 import { MODERATION } from '../../messages/labels.mjs';
 
-const attrMap = (arr) => Object.fromEntries((arr || []).map((a) => [a.key ?? a.name, a.value]));
 const HOUR = 60 * 60 * 1000;
 
 /**

@@ -22,11 +22,11 @@ import { getSubLinkMap, getSubRec, countSubClick } from '../store/subscriberOffe
 import { isRealTap } from './cart-redirect.mjs';
 import { soft } from '../lib/resilience.mjs';
 import { log, metric } from '../log.mjs';
+import { redirect } from '../lib/http.mjs';
 import { pathToken } from '../lib/ids.mjs';
 
 const STORE = 'https://www.morpaankh.in';
 const collection = () => `${STORE}/collections/${RULES.subscriberOffer.collectionHandle}`;
-const redirect = (location) => ({ statusCode: 302, headers: { Location: location, 'Cache-Control': 'no-store' }, body: '' });
 
 export const handler = async (event) => {
   const token = pathToken(event?.pathParameters?.token);

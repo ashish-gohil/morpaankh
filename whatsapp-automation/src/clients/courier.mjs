@@ -43,7 +43,13 @@ import { getSecrets } from '../secrets.mjs';
 import { log, metric } from '../log.mjs';
 import { withRetry } from '../lib/resilience.mjs';
 
-const BASE = () =>
+/*
+ * EXPORTED, and the other two Delhivery clients import it. Each used to carry
+ * its own copy of this line, with a comment explaining that all of them had to
+ * read the staging switch identically or a staging booking would be tracked on
+ * production. One definition cannot drift.
+ */
+export const BASE = () =>
   process.env.DELHIVERY_STAGING === 'true' ? 'https://staging-express.delhivery.com' : 'https://track.delhivery.com';
 
 async function authHeaders() {

@@ -18,16 +18,12 @@ import { markSeen, unmarkSeen } from '../store/dedupe.mjs';
 import { enqueue } from '../queue.mjs';
 import { getSecrets } from '../secrets.mjs';
 import { log, metric } from '../log.mjs';
+import { lowerHeaders } from '../lib/http.mjs';
 
 export const resp = (statusCode, body = '') => ({ statusCode, body });
 
 function method(event) {
   return event?.requestContext?.http?.method || event?.httpMethod || 'POST';
-}
-function lowerHeaders(headers = {}) {
-  const out = {};
-  for (const [k, v] of Object.entries(headers)) out[String(k).toLowerCase()] = v;
-  return out;
 }
 
 export function makeIngest(provider) {
@@ -89,4 +85,3 @@ export function makeIngest(provider) {
   };
 }
 
-export { lowerHeaders };

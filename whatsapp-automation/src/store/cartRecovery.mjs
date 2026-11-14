@@ -20,6 +20,7 @@
  *    window, the reminder guard and the outcome with it.
  */
 import { table, VersionConflict } from './table.mjs';
+import { sideOnce } from './orderState.mjs';
 import { RULES } from '../../messages/rules.mjs';
 
 const recPk = (id) => `CART#${id}`;
@@ -104,20 +105,7 @@ export const getParked = (phone) => table.get(lockPk(phone), 'WAIT');
 export const clearParked = (phone) => table.del(lockPk(phone), 'WAIT');
 
 /** Run a side effect exactly once per checkout+action (code, link, first, final). */
-export async function cartRunOnce(id, action, fn) {
-  const existing = await table.get(recPk(id), `SIDE#${action}`);
-  if (existing) return existing.result;
-  const result = (await fn()) ?? null;
-  await table.put({
-    PK: recPk(id),
-    SK: `SIDE#${action}`,
-    action,
-    result,
-    at: new Date().toISOString(),
-    expiresAt: ttl(),
-  });
-  return result;
-}
+export const cartRunOnce = (id, action, fn) => sideOnce(recPk(id), action, fn, () => ttl());
 
 /**
  * Log an outbound cart message and the reverse lookup for its delivery status.

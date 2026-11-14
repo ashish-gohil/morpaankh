@@ -55,9 +55,6 @@ import { parseReplaceCommand, resolveLine, resolveTarget, validate } from '../do
 const R = RULES.replace;
 const nowOf = (deps) => deps.now || new Date();
 
-/** The flow letter in the button payload. No other flow uses P. */
-const FLOW = 'P';
-
 /**
  * Meta's interactive body cap. A text message gets 4096 characters, a message
  * WITH BUTTONS gets 1024, and a preview carrying a full address, two swaps and

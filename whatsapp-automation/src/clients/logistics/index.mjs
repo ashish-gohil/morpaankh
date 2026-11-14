@@ -43,7 +43,3 @@ export function getLogistics() {
   if (!cached) cached = makeLogistics();
   return cached;
 }
-/** Test-only: forget the memoized adapter so a changed provider is re-read. */
-export function _resetLogistics() {
-  cached = null;
-}

@@ -24,6 +24,7 @@ import { langFor } from '../store/phoneProfile.mjs';
 import { DEFAULT_LANG } from '../../messages/lang.mjs';
 import { soft } from '../lib/resilience.mjs';
 import { log, metric } from '../log.mjs';
+import { redirect } from '../lib/http.mjs';
 import { pathToken } from '../lib/ids.mjs';
 
 const STORE = 'https://www.morpaankh.in';
@@ -33,7 +34,6 @@ const html = (body) => ({
   headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
   body,
 });
-const redirect = (location) => ({ statusCode: 302, headers: { Location: location, 'Cache-Control': 'no-store' }, body: '' });
 
 /*
  * WhatsApp fetches a link to build its preview card, and so does Facebook's

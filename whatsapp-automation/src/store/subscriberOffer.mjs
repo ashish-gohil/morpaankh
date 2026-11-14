@@ -33,6 +33,7 @@
  *    closes and takes the attribution window and the outcome with it.
  */
 import { table, VersionConflict } from './table.mjs';
+import { sideOnce } from './orderState.mjs';
 import { RULES } from '../../messages/rules.mjs';
 
 const recPk = (id) => `SUBOFFER#${id}`;
@@ -91,20 +92,7 @@ export async function setSubOutcome(id, outcome, fields = {}) {
 }
 
 /** Run a side effect exactly once per customer+action (code, link). */
-export async function subRunOnce(id, action, fn) {
-  const existing = await table.get(recPk(id), `SIDE#${action}`);
-  if (existing) return existing.result;
-  const result = (await fn()) ?? null;
-  await table.put({
-    PK: recPk(id),
-    SK: `SIDE#${action}`,
-    action,
-    result,
-    at: new Date().toISOString(),
-    expiresAt: ttl(),
-  });
-  return result;
-}
+export const subRunOnce = (id, action, fn) => sideOnce(recPk(id), action, fn, () => ttl());
 
 /**
  * Log an outbound Flow W message and the reverse lookup for its delivery status.

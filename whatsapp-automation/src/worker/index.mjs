@@ -17,7 +17,7 @@ import { getState, runOnce, updateMessageStatus, patchFlowA, getSide } from '../
 import { getAwbMap, getWamidMap } from '../store/maps.mjs';
 import {
   isOptedOut, setOptOut, touchInbound, setUndeliverable, clearUndeliverable, clearMarketing,
-  getAwaiting, listAwaiting, clearAwaiting, parkOffer, setHumanTakeover, countWaMessage,
+  listAwaiting, clearAwaiting, parkOffer, setHumanTakeover, countWaMessage,
   setMarketingOptOut,
 } from '../store/phoneProfile.mjs';
 import { langFromText } from '../../messages/lang.mjs';

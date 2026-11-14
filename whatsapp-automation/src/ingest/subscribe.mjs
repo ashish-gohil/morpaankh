@@ -23,21 +23,11 @@ import { config } from '../config.mjs';
 import { shopify } from '../clients/shopify.mjs';
 import { table } from '../store/table.mjs';
 import { log, metric, maskPhone } from '../log.mjs';
+import { lowerHeaders as lower, json, allowedOrigins } from '../lib/http.mjs';
 import { getSecrets } from '../secrets.mjs';
 import { istDayKey } from '../lib/time.mjs';
 import { deadline, TIMEOUT_MS } from '../lib/timeout.mjs';
 
-/* The live storefront. Extra origins (a theme-dev localhost, a preview host)
- * come from SUBSCRIBE_ORIGINS so testing never needs a code change. */
-const DEFAULT_ORIGINS = ['https://www.morpaankh.in', 'https://morpaankh.in'];
-
-function allowedOrigins() {
-  const extra = String(process.env.SUBSCRIBE_ORIGINS || '')
-    .split(/[,\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return [...DEFAULT_ORIGINS, ...extra];
-}
 
 /** Tags every popup signup carries, so the segment is queryable in admin. */
 export const SUBSCRIBER_TAGS = ['popup-subscriber', 'whatsapp-optin'];
@@ -303,17 +293,6 @@ async function updateSubscriber(existing, { email, phone, name }) {
 
 // ---- HTTP ------------------------------------------------------------------
 
-function lower(headers = {}) {
-  const out = {};
-  for (const [k, v] of Object.entries(headers)) out[String(k).toLowerCase()] = v;
-  return out;
-}
-
-const json = (statusCode, body, headers = {}) => ({
-  statusCode,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
-  body: JSON.stringify(body),
-});
 
 export const handler = async (event) => {
   const method = event?.requestContext?.http?.method || event?.httpMethod || 'POST';

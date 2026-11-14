@@ -79,11 +79,6 @@ export const patchFlowC = (id, fields) => patchFlow(id, 'flowC', fields);
 const patchFlow = (id, key, fields) =>
   table.mutate(pk(id), 'STATE', (s) => ({ [key]: { ...(s[key] || {}), ...fields } }));
 
-/** True once a side effect has been recorded (idempotency). */
-export async function sideDone(id, action) {
-  return Boolean(await table.get(pk(id), `SIDE#${action}`));
-}
-
 /** The stored result of a recorded side effect, or null. */
 export async function getSide(id, action) {
   const r = await table.get(pk(id), `SIDE#${action}`);
@@ -94,17 +89,37 @@ export async function getSide(id, action) {
  * Run an external side effect exactly once per order+action. If already done,
  * returns the stored result; otherwise runs fn, records it, and returns it.
  */
-export async function runOnce(id, action, fn) {
-  const existing = await table.get(pk(id), `SIDE#${action}`);
+export const runOnce = (id, action, fn) =>
+  sideOnce(pk(id), action, fn, () => Math.floor(Date.now() / 1000) + RULES.stateRetentionDays * 86400);
+
+/**
+ * The one implementation of "do this once and remember the answer".
+ *
+ * Orders, carts and subscribers each had their own copy, identical but for
+ * the partition key and how long the record is kept. `expiresAt` is a function
+ * so it is read after `fn` has run, as each copy did.
+ *
+ * AT LEAST ONCE, not exactly once, and that is a choice: the record is
+ * written after the effect, so a crash between the two repeats the effect on
+ * redelivery. Writing it first would instead lose the effect for good, and a
+ * confirmation sent twice is the better failure than one never sent.
+ *
+ * @param {string} partitionKey
+ * @param {string} action
+ * @param {() => any} fn
+ * @param {() => number} expiresAt epoch seconds
+ */
+export async function sideOnce(partitionKey, action, fn, expiresAt) {
+  const existing = await table.get(partitionKey, `SIDE#${action}`);
   if (existing) return existing.result;
   const result = (await fn()) ?? null;
   await table.put({
-    PK: pk(id),
+    PK: partitionKey,
     SK: `SIDE#${action}`,
     action,
     result,
     at: new Date().toISOString(),
-    expiresAt: Math.floor(Date.now() / 1000) + RULES.stateRetentionDays * 86400,
+    expiresAt: expiresAt(),
   });
   return result;
 }

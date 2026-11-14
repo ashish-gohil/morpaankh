@@ -24,15 +24,10 @@ import { getSecrets } from '../../secrets.mjs';
 import { log, metric, maskPhone } from '../../log.mjs';
 import { withRetry } from '../../lib/resilience.mjs';
 import { courier } from '../courier.mjs';
+import { BASE } from '../courier.mjs';
 
-/*
- * Read the staging switch exactly the way courier.mjs reads it, straight from
- * process.env rather than config. One variable has to move both clients at
- * once: a staging test where this adapter books on staging and courier.track
- * polls production would look like a shipment that vanished.
- */
-const BASE = () =>
-  process.env.DELHIVERY_STAGING === 'true' ? 'https://staging-express.delhivery.com' : 'https://track.delhivery.com';
+// The staging switch is courier.mjs's, imported, so a staging booking can
+// never be tracked on production by a second copy that drifted.
 
 const CREATE_PATH = '/api/cmu/create.json';
 const EDIT_PATH = '/api/p/edit';

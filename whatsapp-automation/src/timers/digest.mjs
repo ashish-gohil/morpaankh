@@ -5,7 +5,7 @@
  */
 import { config } from '../config.mjs';
 import { realClients } from '../clients/index.mjs';
-import { tpl, ownerSend } from '../worker/send.mjs';
+import { ownerSend } from '../worker/send.mjs';
 import { summarizeDigest, countEvents } from '../domain/digest.mjs';
 import { TEMPLATES, LEGACY, NO_PRICE } from '../../messages/templates.mjs';
 import { TEMPLATES_HI, PLAIN_HI, HI_NOT_SUBMITTED } from '../../messages/templates.hi.mjs';

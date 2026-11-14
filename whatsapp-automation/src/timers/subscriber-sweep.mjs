@@ -15,7 +15,7 @@
 import { config } from '../config.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import { realClients } from '../clients/index.mjs';
-import { istYesterdayWindow, istDayWindow, normalizeCustomer, subscriberEligible } from '../domain/subscriberOffer.mjs';
+import { istDayWindow, normalizeCustomer, subscriberEligible } from '../domain/subscriberOffer.mjs';
 import { getSubRec, getSweepDay, setSweepDay, subAlertOncePerDay } from '../store/subscriberOffer.mjs';
 import { subGroup } from '../worker/subscriberOffer.run.mjs';
 import { TEMPLATES, LEGACY } from '../../messages/templates.mjs';

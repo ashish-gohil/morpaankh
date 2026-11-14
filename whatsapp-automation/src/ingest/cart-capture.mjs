@@ -26,16 +26,8 @@ import { alertOncePerDay } from '../store/cartRecovery.mjs';
 import { table } from '../store/table.mjs';
 import { istDayKey } from '../lib/time.mjs';
 import { log, metric, maskPhone } from '../log.mjs';
+import { lowerHeaders as lower, json, allowedOrigins } from '../lib/http.mjs';
 
-const DEFAULT_ORIGINS = ['https://www.morpaankh.in', 'https://morpaankh.in'];
-
-function allowedOrigins() {
-  const extra = String(process.env.SUBSCRIBE_ORIGINS || '')
-    .split(/[,\s]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return [...DEFAULT_ORIGINS, ...extra];
-}
 
 /* Higher than /subscribe's 5, because a cart legitimately changes several
  * times in a visit and each change is a post. Still a cap: the storefront
@@ -155,17 +147,6 @@ export function cleanAttrs(raw) {
 
 // ---- HTTP ------------------------------------------------------------------
 
-function lower(headers = {}) {
-  const out = {};
-  for (const [k, v] of Object.entries(headers)) out[String(k).toLowerCase()] = v;
-  return out;
-}
-
-const json = (statusCode, body, headers = {}) => ({
-  statusCode,
-  headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...headers },
-  body: JSON.stringify(body),
-});
 
 export const handler = async (event) => {
   const method = event?.requestContext?.http?.method || event?.httpMethod || 'POST';

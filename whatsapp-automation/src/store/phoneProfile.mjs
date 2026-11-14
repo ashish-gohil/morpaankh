@@ -297,11 +297,6 @@ export async function getLang(phone) {
   return normalizeLang((await getProfile(phone)).lang);
 }
 
-/** Has this phone ever chosen? Distinct from getLang, which answers 'en' for both. */
-export async function hasLang(phone) {
-  return LANGS.includes(String((await getProfile(phone)).lang));
-}
-
 /**
  * WHICH LANGUAGE THIS PHONE READS. The one place that decides, for every
  * customer message this service sends.

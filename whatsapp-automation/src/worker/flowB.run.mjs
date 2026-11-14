@@ -4,7 +4,7 @@
  * else DRAFT); the thank-you code is given for ANY genuine review, whatever the
  * rating. All sends DRY_RUN + allowlist gated; all writes idempotent.
  */
-import { lazy, str, langName } from '../../messages/lang.mjs';
+import { lazy, langName } from '../../messages/lang.mjs';
 import { config } from '../config.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import { hasRtoTag } from '../domain/order.mjs';

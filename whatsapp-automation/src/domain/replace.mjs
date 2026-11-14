@@ -413,21 +413,6 @@ function variantsOf(src) {
   return [];
 }
 
-/**
- * The product's REAL Size option values.
- *
- * The options block is the authority when there is one. A bare variant array
- * has none, so the sizes its own variants carry are the next best answer, and
- * both are facts about the product rather than an assumption that a size the
- * owner typed must exist somewhere.
- */
-function sizeValues(src) {
-  const opts = !src || Array.isArray(src) ? [] : src.options || [];
-  const opt = opts.find((o) => /^size$/i.test(String(o?.name || '')));
-  if (opt && Array.isArray(opt.values) && opt.values.length) return opt.values.map(String);
-  return variantsOf(src).map(sizeOfVariant).filter(Boolean);
-}
-
 const colourValues = (src) => {
   const seen = [];
   for (const v of variantsOf(src)) {
