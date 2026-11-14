@@ -42,13 +42,14 @@ assert.match(section, /id="tapi-cart-capture-config"/, 'config block id changed'
 assert.match(section, /"enabled":\s*true/, 'config block lost "enabled"');
 assert.match(section, /"endpoint":\s*\{\{\s*s\.endpoint\s*\|\s*json\s*\}\}/, 'config block lost "endpoint"');
 assert.match(section, /tapi-cart-capture\.js/, 'section no longer loads the asset');
+assert.match(section, /"items":\s*\{\{\s*cart\.item_count/, 'config block lost "items", so every page view reads the cart again');
 ok('section renders the enabled + endpoint config the asset parses');
 
 // ---- 2. a harness wide enough to run the asset ----------------------------
 
 const asset = readFileSync(join(THEME, 'assets/tapi-cart-capture.js'), 'utf8');
 
-function run({ cart }) {
+function run({ cart, items }) {
   const timeouts = [];
   const intervals = [];
   const posts = [];
@@ -86,7 +87,7 @@ function run({ cart }) {
   const sandbox = {
     document: {
       getElementById: (id) => (id === 'tapi-cart-capture-config'
-        ? { textContent: JSON.stringify({ enabled: true, endpoint: ENDPOINT }) }
+        ? { textContent: JSON.stringify({ enabled: true, endpoint: ENDPOINT, ...(items === undefined ? {} : { items }) }) }
         : null),
       getElementsByTagName: (tag) => (tag === 'iframe' ? iframes : []),
       documentElement: {},
@@ -115,6 +116,39 @@ function run({ cart }) {
     }
   };
   return { timeouts, intervals, posts, cartReads, drain, sandbox, frameWin, frame, observers };
+}
+
+// ---- 2b. an empty cart is not read on page load ----------------------------
+
+{
+  /*
+   * The load-time read ran on every page view, 600 ms in, for a cart that was
+   * empty on nearly all of them and could never have been captured. The
+   * section now prints the item count and the read is skipped at zero.
+   */
+  const empty = run({ items: 0, cart: () => ({ token: 't', items: [], attributes: {} }) });
+  await empty.drain();
+  assert.equal(empty.cartReads.length, 0, 'an empty cart was read on page load');
+
+  const filled = run({ items: 2, cart: () => ({ token: 'tok1234567890', items: [{ variant_id: 1, quantity: 2 }], attributes: {} }) });
+  await filled.drain();
+  assert.equal(filled.cartReads.length, 1, 'a cart with items must still be read once on load');
+
+  // A config rendered before the field existed carries no count. Unknown
+  // must mean "look", or a stale page would silently stop capturing.
+  const unknown = run({ cart: () => ({ token: 'tok1234567890', items: [{ variant_id: 1, quantity: 1 }], attributes: {} }) });
+  await unknown.drain();
+  assert.equal(unknown.cartReads.length, 1, 'a config with no item count must still read the cart');
+  ok('an empty cart is not read on page load; a filled or unknown one still is');
+
+  // The write hooks do not depend on that read: a cart that fills on this
+  // page is still seen.
+  const later = run({ items: 0, cart: () => ({ token: 'tok1234567890', items: [{ variant_id: 1, quantity: 1 }], attributes: { _otpVerifiedPhoneNumber: '919637361371' } }) });
+  await later.drain();
+  await later.sandbox.fetch('/cart/add.js', { method: 'POST' });
+  await later.drain();
+  assert.equal(later.posts.length, 1, 'a cart filled after an empty page load was not captured');
+  ok('a cart that fills after an empty page load is still captured');
 }
 
 // ---- 3. nothing is posted for a cart with no verified number --------------

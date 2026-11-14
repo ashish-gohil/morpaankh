@@ -30,7 +30,8 @@
   <script type="application/json" id="tapi-cart-capture-config">
     {
       "enabled": true,
-      "endpoint": {{ s.endpoint | json }}
+      "endpoint": {{ s.endpoint | json }},
+      "items": {{ cart.item_count | default: 0 }}
     }
   </script>
   <script src="{{ 'tapi-cart-capture.js' | asset_url }}" defer></script>

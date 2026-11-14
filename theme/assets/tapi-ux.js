@@ -159,19 +159,44 @@
   });
 
   /* ----------------------------------------------------------------------
-   * Cart counts (bottom nav) — refreshed natively from /cart.js.
+   * Cart counts (bottom nav).
+   *
+   * The bubble arrives correct from the server: tapi-bottom-nav.liquid prints
+   * {{ cart.item_count }}, the same way the header's own bubble does. So
+   * nothing is fetched on page load. This used to read /cart.js on EVERY page
+   * view to set a number that was already on the page, which was one
+   * uncached request to Shopify per view, competing with the hero image.
+   *
+   * It is refreshed only when the number can actually have changed without a
+   * page load: a cart change announced by the stock theme, an add from the
+   * wishlist, and a page restored from the back/forward cache.
    * -------------------------------------------------------------------- */
+  function setCartCount(n) {
+    document.querySelectorAll('[data-cart-count]').forEach(function (el) {
+      el.textContent = n;
+      el.toggleAttribute('hidden', n === 0);
+    });
+  }
   function refreshCartCounts() {
     fetch('/cart.js', { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
-      .then(function (c) {
-        var n = c.item_count || 0;
-        document.querySelectorAll('[data-cart-count]').forEach(function (el) {
-          el.textContent = n;
-          el.toggleAttribute('hidden', n === 0);
-        });
-      })
+      .then(function (c) { setCartCount(c.item_count || 0); })
       .catch(function () {});
+  }
+  function watchCartChanges() {
+    // A back/forward restore replays old HTML and fires no load event.
+    window.addEventListener('pageshow', function (e) { if (e.persisted) refreshCartCounts(); });
+    // pubsub.js and constants.js load before this file. The cart page hands
+    // over the whole cart; an add-to-cart hands over only the added line, so
+    // that one case costs a read.
+    if (typeof subscribe !== 'function' || typeof PUB_SUB_EVENTS === 'undefined') return;
+    subscribe(PUB_SUB_EVENTS.cartUpdate, function (e) {
+      try {
+        var n = e && e.cartData && e.cartData.item_count;
+        if (typeof n === 'number') setCartCount(n);
+        else refreshCartCounts();
+      } catch (err) { /* the bubble is never worth breaking a cart update for */ }
+    });
   }
 
   /* ----------------------------------------------------------------------
@@ -460,7 +485,7 @@
 
   function start() {
     trackRecentlyViewed();   // record this PDP view once
-    refreshCartCounts();     // sync bottom-nav cart bubble
+    watchCartChanges();      // the bubble itself is already right, see above
     boot(document);
   }
 

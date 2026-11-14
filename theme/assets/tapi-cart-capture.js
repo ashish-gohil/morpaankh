@@ -204,5 +204,17 @@
     }).observe(document.documentElement, { childList: true, subtree: true });
   }
 
-  check();
+  /*
+    The one read made on page load, and only when there is something to read.
+
+    An empty cart can never be captured (post() refuses a cart with no items),
+    so reading it is a request with one possible outcome. The section prints
+    the item count it rendered with, and the load-time read is skipped at
+    zero, which is nearly every page view. A cart that fills later is seen by
+    the write hooks above, which is what they are for.
+
+    `!== 0` and not `> 0`: a config rendered before this field existed has no
+    count at all, and unknown must mean "look", never "skip".
+  */
+  if (cfg.items !== 0) check();
 }());
