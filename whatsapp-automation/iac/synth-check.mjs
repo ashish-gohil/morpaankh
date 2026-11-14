@@ -12,8 +12,8 @@
  * Reads cdk.out/WaAutomation.template.json, which `cdk synth` always writes.
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -193,6 +193,52 @@ check('the P&L layer runs on either architecture', () => {
   assert.ok(archs.includes('arm64'), 'the layer does not declare arm64');
   // Both, so a function can be moved back to x86 without republishing it.
   assert.ok(archs.includes('x86_64'), 'the layer does not declare x86_64');
+});
+
+/*
+ * The code asset excludes files no handler loads. This is the proof that the
+ * exclude list is right: from every handler, follow each relative import
+ * through the SYNTHESIZED asset and require the file to be there. A file
+ * excluded by mistake deploys cleanly and throws on the function's first
+ * import, which for most of these is a customer's message going unanswered.
+ */
+const fnResources = resources.filter(([, r]) =>
+  r.Type === 'AWS::Lambda::Function' && String(r.Properties?.FunctionName || '').startsWith('wa-'));
+const IMPORT = /(?:from|import)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+check('every file a handler imports is inside the bundle', () => {
+  const missing = new Set();
+  let walked = 0;
+  for (const [, r] of fnResources) {
+    const asset = join(here, 'cdk.out', r.Metadata['aws:asset:path']);
+    const entry = join(asset, `${r.Properties.Handler.replace(/\.handler$/, '')}.mjs`);
+    const seen = new Set();
+    const walk = (file) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      if (!existsSync(file)) { missing.add(`${r.Properties.FunctionName}: ${file.replace(asset, '')}`); return; }
+      for (const m of strip(readFileSync(file, 'utf8')).matchAll(IMPORT)) walk(resolve(dirname(file), m[1]));
+    };
+    walk(entry);
+    walked += seen.size;
+  }
+  assert.ok(walked > fnResources.length * 3, `walked only ${walked} files, the import pattern is not matching`);
+  assert.deepEqual([...missing], [], `missing from the bundle:\n      ${[...missing].join('\n      ')}`);
+});
+
+const sizeOf = (dir) =>
+  readdirSync(dir).reduce((n, name) => {
+    const full = join(dir, name);
+    const st = statSync(full);
+    return n + (st.isDirectory() ? sizeOf(full) : st.size);
+  }, 0);
+
+check('the function bundle stays under 2 MB', () => {
+  const asset = join(here, 'cdk.out', fnResources[0][1].Metadata['aws:asset:path']);
+  const kb = Math.round(sizeOf(asset) / 1024);
+  console.log(`      bundle is ${kb} KB`);
+  assert.ok(kb < 2000, `${kb} KB: something large has started shipping to every function`);
 });
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

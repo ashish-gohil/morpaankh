@@ -27,9 +27,22 @@ const cwActions = require('aws-cdk-lib/aws-cloudwatch-actions');
 const { HttpApi, HttpMethod } = require('aws-cdk-lib/aws-apigatewayv2');
 const { HttpLambdaIntegration } = require('aws-cdk-lib/aws-apigatewayv2-integrations');
 
-// Code asset = the service root, minus what the Lambda does not need.
+/*
+ * Code asset = the service root, minus what no Lambda loads.
+ *
+ * The second row is what a handler can never reach: operator scripts, the
+ * lockfile, the test doubles, the P&L test fixtures and the golden copy
+ * snapshot. They were about a quarter of the 2.2 MB shipped to every one of
+ * the seventeen functions. synth-check.mjs walks every handler's imports
+ * through the synthesized asset, so excluding something a handler does need
+ * fails there and not at a customer's first message.
+ */
 const CODE = lambda.Code.fromAsset(path.join(__dirname, '..', '..'), {
-  exclude: ['iac', 'node_modules', '.git', 'cdk.out', 'data', '.env', '.env.*', '**/*.test.mjs', '**/*.md'],
+  exclude: [
+    'iac', 'node_modules', '.git', 'cdk.out', 'data', '.env', '.env.*', '**/*.test.mjs', '**/*.md',
+    'scripts', 'docs', 'finance', 'theme', 'package-lock.json', 'jsconfig.json',
+    'src/clients/fakes', 'src/domain/pnl/fixtures.mjs', 'messages/golden.mjs', 'messages/golden.snapshot.json',
+  ],
 });
 
 /*
