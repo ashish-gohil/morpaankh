@@ -17,7 +17,7 @@
 import { config } from '../config.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import { realClients } from '../clients/index.mjs';
-import { tpl } from '../worker/send.mjs';
+import { ownerSend } from '../worker/send.mjs';
 import { trackActiveShipments } from './track-active.mjs';
 import { sweepAbandonedCarts } from './cart-sweep.mjs';
 import { sweepNewSubscribers } from './subscriber-sweep.mjs';
@@ -71,8 +71,18 @@ const MAX_AGE_HOURS = 24;
 
 async function alert(text, orderName = 'reconcile') {
   const deps = { clients: realClients };
+  /*
+   * ownerSend, like every other owner alert: free-form when the owner's
+   * window is open, the template when it is shut. This called tpl() directly,
+   * so a reconcile alert was a billed template even to an owner who had
+   * written to the number an hour earlier.
+   *
+   * Deliberately NOT ownerAlert, which swallows a failed send. These calls sit
+   * inside runOnce, and a throw is what stops runOnce recording the alert as
+   * delivered, so the next sweep tries again.
+   */
   for (const phone of config.ownerAlertPhones) {
-    await tpl(deps, phone, 'ops_alert', { order_number: orderName, alert_text: text }, {});
+    await ownerSend(deps, phone, 'ops_alert', { order_number: orderName, alert_text: text });
   }
 }
 
