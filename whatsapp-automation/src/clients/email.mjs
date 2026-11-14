@@ -36,10 +36,10 @@ async function client() {
   if (ses || sesBroken) return ses;
   try {
     const mod = await import('@aws-sdk/client-sesv2');
-    ses = {
-      send: (cmd) => new mod.SESv2Client({ region: config.region, ...awsTimeouts() }).send(cmd),
-      SendEmailCommand: mod.SendEmailCommand,
-    };
+    // One client for the life of the container. It was built anew for every
+    // message, which threw away the open connection each time.
+    const c = new mod.SESv2Client({ region: config.region, ...awsTimeouts() });
+    ses = { send: (cmd) => c.send(cmd), SendEmailCommand: mod.SendEmailCommand };
   } catch (e) {
     sesBroken = true;
     log.error('email: no SES SDK in this bundle, email is unavailable', { err: /** @type {any} */ (e).message });

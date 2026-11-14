@@ -85,13 +85,14 @@ const COST = {
 };
 
 /** Count every call on an object's own function properties. */
-function counted(obj, tally) {
+function counted(obj, tally, trace) {
   const restore = [];
   for (const [name, fn] of Object.entries(obj)) {
     // seed and setStatus are the test arranging the fake, not the service calling out.
     if (typeof fn !== 'function' || name === 'seed' || name === 'setStatus') continue;
     obj[name] = (...args) => {
       tally[name] = (tally[name] || 0) + 1;
+      if (trace) trace.push(`${name} ${typeof args[0] === 'string' ? args[0].replace(/\+\d+/, '+N') : args[0]?.PK ? String(args[0].PK).replace(/\+\d+/, '+N') : ''} ${typeof args[1] === 'string' ? args[1] : args[0]?.SK || ''}`.trim());
       return fn(...args);
     };
     restore.push(() => { obj[name] = fn; });
@@ -105,8 +106,9 @@ async function journey() {
   const clients = makeFakeClients();
   clients.shopify.seed(order());
   const calls = { table: {}, shopify: {}, whatsapp: {}, razorpay: {}, courier: {} };
+  const trace = [];
   const undo = [
-    counted(table, calls.table),
+    counted(table, calls.table, trace),
     counted(clients.shopify, calls.shopify),
     counted(clients.whatsapp, calls.whatsapp),
     counted(clients.razorpay, calls.razorpay),
@@ -117,6 +119,7 @@ async function journey() {
   const steps = {};
   const step = async (name, fn) => {
     const before = JSON.stringify(calls);
+    trace.push(`--- ${name}`);
     await fn();
     const was = JSON.parse(before);
     steps[name] = Object.fromEntries(
@@ -152,7 +155,7 @@ async function journey() {
     reads += r * n;
     writes += w * n;
   }
-  return { calls, steps, reads, writes, clients };
+  return { calls, steps, reads, writes, clients, trace };
 }
 
 beforeEach(() => {
@@ -184,6 +187,7 @@ describe('what one COD order costs in calls', () => {
     expect(st.flowA.confirmedAt).toBeTruthy();
     expect(st.flowB.scheduled).toBe(true);
 
+    if (process.env.CALL_BUDGET_REPORT === 'trace') console.log(r.trace.join('\n'));
     if (process.env.CALL_BUDGET_REPORT) {
       console.log(JSON.stringify({ reads: r.reads, writes: r.writes, table: r.calls.table, shopify: r.calls.shopify, whatsapp: r.calls.whatsapp, razorpay: r.calls.razorpay, courier: r.calls.courier, steps: r.steps }, null, 1));
     }
@@ -196,4 +200,4 @@ describe('what one COD order costs in calls', () => {
 });
 
 /** Ceilings for the journey above. Lower them when a change earns it. */
-const BUDGET = { reads: 31, writes: 19, shopify: 6, whatsapp: 3 };
+const BUDGET = { reads: 26, writes: 19, shopify: 6, whatsapp: 3 };

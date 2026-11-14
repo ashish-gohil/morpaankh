@@ -26,7 +26,7 @@ export function getState(id) {
 
 /** Create the STATE row once (first sight); returns the row (new or existing). */
 export async function ensureState(id, init = {}) {
-  const created = await table.putNew({
+  const item = {
     PK: pk(id),
     SK: 'STATE',
     orderId: String(id),
@@ -44,8 +44,9 @@ export async function ensureState(id, init = {}) {
      */
     expiresAt: ttl(RULES.stateTtlDays),
     ...init,
-  });
-  if (created) return getState(id);
+  };
+  // Just written: it is the row, so there is nothing to read back.
+  if (await table.putNew(item)) return item;
   return getState(id);
 }
 

@@ -16,7 +16,9 @@ import { log, metric, maskPhone } from '../log.mjs';
  * field it reads so the /p/ and /r/ redirect handlers can resolve a language
  * without importing every registry this file imports.
  */
-import { isUndeliverable, windowOpen, inHumanTakeover, langFor } from '../store/phoneProfile.mjs';
+import {
+  getProfile, windowOpen, langFor, windowOpenIn, takeoverIn, undeliverableIn, langIn,
+} from '../store/phoneProfile.mjs';
 export { langFor } from '../store/phoneProfile.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import { recordMessage } from '../store/orderState.mjs';
@@ -269,12 +271,22 @@ export async function tpl(deps, phone, key, vars, ctx = {}) {
    * phones are exempt, as they are from the undeliverable check below, because
    * an alert must reach them whatever else is happening.
    */
-  if (!config.ownerAlertPhones.includes(phone) && (await inHumanTakeover(phone))) {
+  /*
+   * ONE read of the profile answers all three questions below. It was three
+   * reads of the same row, back to back, on every template sent.
+   *
+   * An owner phone skips the two gates, so its only question is the language,
+   * and that keeps going through langFor: langFor answers English when the
+   * row cannot be read, and an alert must not fail on a language lookup.
+   */
+  const owner = config.ownerAlertPhones.includes(phone);
+  const profile = owner ? null : await getProfile(phone);
+  if (profile && takeoverIn(profile)) {
     log.info('send skipped: a person is handling this conversation', { key, phone: maskPhone(phone) });
     metric('SendSkippedHumanTakeover', 1, { key });
     return { skipped: 'human-takeover', templateName: key };
   }
-  if (!config.ownerAlertPhones.includes(phone) && (await isUndeliverable(phone))) {
+  if (profile && undeliverableIn(profile)) {
     log.info('template: recipient is undeliverable, not sending', { key, phone: maskPhone(phone) });
     metric('SendSkippedUndeliverable', 1, { key });
     return { skipped: 'undeliverable', templateName: primary.name };
@@ -306,7 +318,7 @@ export async function tpl(deps, phone, key, vars, ctx = {}) {
    * they do today and the handling that parks an offer or flags a dead number
    * still sees them.
    */
-  const lang = await langFor(phone);
+  const lang = profile ? langIn(profile, phone) : await langFor(phone);
   if (lang === 'hi' && !(RULES.language.hiDisabledKeys || []).includes(key)) {
     const hiDef = noImage || ctx.preferLegacy ? PLAIN_HI[key] || TEMPLATES_HI[key] : TEMPLATES_HI[key];
     const at = Date.now();
@@ -460,16 +472,20 @@ async function countServiceSend(deps, phone, now) {
 export async function sendBest(deps, phone, key, vars, ctx = {}) {
   const now = ctx.now || new Date();
   const twin = `${key}_session`;
-  if (SESSION[twin] && (await windowOpen(phone, now, RULES.windowSafetyMinutes))) {
+  // One read answers the window, the undeliverable flag and the language. It
+  // was four reads of the same row to send one free message.
+  const profile = SESSION[twin] ? await getProfile(phone) : null;
+  if (profile && windowOpenIn(profile, now, RULES.windowSafetyMinutes)) {
     try {
-      if (await isUndeliverable(phone)) {
+      if (undeliverableIn(profile)) {
         metric('SendSkippedUndeliverable', 1, { key });
         return { skipped: 'undeliverable', templateName: `session:${key}` };
       }
-      const r = await sess(deps, phone, twin, vars, ctx);
+      const lang = ctx.lang || langIn(profile, phone);
+      const r = await sess(deps, phone, twin, vars, { ...ctx, lang });
       await soft('countServiceSend', () => countServiceSend(deps, phone, now), {});
       metric('SessionInsteadOfTemplate', 1, { key });
-      return { ...r, templateName: `session:${key}`, lang: await langFor(phone) };
+      return { ...r, templateName: `session:${key}`, lang: langIn(profile, phone) };
     } catch (e) {
       // 131047: re-engagement required, i.e. the window closed under us. Any
       // other failure is the session channel's own and the template is still

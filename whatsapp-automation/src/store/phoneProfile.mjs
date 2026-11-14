@@ -68,18 +68,30 @@ export const setOptOut = (phone, optOut) => patch(phone, { optOut, optOutAt: opt
  * with 131026 stayed blocked even after its owner installed WhatsApp and wrote
  * to us by hand, and every later order of theirs went unanswered.
  */
-export async function touchInbound(phone, now = new Date()) {
-  const p = await getProfile(phone);
-  const fields = { lastInboundAt: now.toISOString() };
-  if (p.undeliverable) {
-    fields.undeliverable = false;
-    fields.undeliverableAt = null;
-    log.info('phone: inbound message clears the undeliverable flag', {});
-  }
-  return patch(phone, fields);
-}
-export async function windowOpen(phone, now = new Date(), safetyMinutes = 10) {
-  const p = await getProfile(phone);
+export const touchInbound = (phone, now = new Date()) =>
+  // One read and one write. It was a read to look at the flag and then a
+  // patch, which reads the row again before it writes.
+  table.mutate(pk(phone), 'PROFILE', (p) => {
+    const fields = { phone, lastInboundAt: now.toISOString() };
+    if (p.undeliverable) {
+      fields.undeliverable = false;
+      fields.undeliverableAt = null;
+      log.info('phone: inbound message clears the undeliverable flag', {});
+    }
+    return fields;
+  });
+export const windowOpen = async (phone, now = new Date(), safetyMinutes = 10) =>
+  windowOpenIn(await getProfile(phone), now, safetyMinutes);
+
+/*
+ * The same questions, asked of a profile ALREADY IN HAND.
+ *
+ * Each `xxxIn(profile)` is the whole rule and the async function beside it is
+ * a read followed by the rule. They are split so the send path can read the
+ * row once and ask it three things, where it used to read the same row three
+ * to six times a few microseconds apart to send one message.
+ */
+export function windowOpenIn(p, now = new Date(), safetyMinutes = 10) {
   if (!p.lastInboundAt) return false;
   const elapsed = now.getTime() - new Date(p.lastInboundAt).getTime();
   return elapsed < DAY - safetyMinutes * 60 * 1000;
@@ -174,10 +186,9 @@ export async function getAwaiting(phone, now = new Date()) {
  * Meta App Dashboard. The code is inert rather than wrong without it.
  */
 export const setHumanTakeover = (phone, until) => patch(phone, { humanTakeoverUntil: until });
-export async function inHumanTakeover(phone, now = new Date()) {
-  const p = await getProfile(phone);
-  return Boolean(p.humanTakeoverUntil && new Date(p.humanTakeoverUntil).getTime() > now.getTime());
-}
+export const inHumanTakeover = async (phone, now = new Date()) => takeoverIn(await getProfile(phone), now);
+export const takeoverIn = (p, now = new Date()) =>
+  Boolean(p.humanTakeoverUntil && new Date(p.humanTakeoverUntil).getTime() > now.getTime());
 
 /*
  * N10. A customer turning marketing off INSIDE WhatsApp.
@@ -240,8 +251,8 @@ export const clearUndeliverable = (phone) => patch(phone, { undeliverable: false
  * one more chance later, and the flag still does its job in the window that
  * matters: no repeat billing and no quality-rating damage today.
  */
-export async function isUndeliverable(phone, now = new Date()) {
-  const p = await getProfile(phone);
+export const isUndeliverable = async (phone, now = new Date()) => undeliverableIn(await getProfile(phone), now);
+export function undeliverableIn(p, now = new Date()) {
   if (!p.undeliverable) return false;
   if (!p.undeliverableAt) return true; // flagged before we recorded a time: stay safe
   return withinDays(p.undeliverableAt, now, RULES.undeliverableRetryDays);
@@ -351,6 +362,10 @@ export function langPilotAllows(phone) {
   if (!scoped) return true;
   return langAllowList().includes(phone);
 }
+
+/** langFor's answer, from a profile already read. */
+export const langIn = (p, phone) =>
+  (RULES.language || {}).enabled && langPilotAllows(phone) ? normalizeLang(p.lang) : DEFAULT_LANG;
 
 export async function langFor(phone) {
   const L = RULES.language || {};
