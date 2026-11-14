@@ -1049,11 +1049,26 @@ describe('replacements', () => {
     expect(jobs).toHaveLength(0);
   });
 
-  it('finds the row without an order list, by scanning the REQ sort keys', async () => {
-    await table.put(REQ);
+  it('finds the row without an order list, through the kind index', async () => {
+    // Stamped the way store/replace.mjs writes it: the index is sparse, and a
+    // row without `kind` is invisible to it on purpose.
+    await table.put({ ...REQ, kind: 'replreq', kindAt: REQ.createdAt });
     const jobs = await fetchReplacements({ monthStartUtc: OCT_START, monthEndUtc: OCT_END });
     expect(jobs).toHaveLength(1);
     expect(jobs[0].orderName).toBe('#1222');
+  });
+
+  it('never scans the table, with or without an order list', async () => {
+    const scan = table.scanBySk;
+    let scans = 0;
+    table.scanBySk = (...a) => { scans += 1; return scan(...a); };
+    try {
+      await fetchReplacements({ monthStartUtc: OCT_START, monthEndUtc: OCT_END });
+      await fetchReplacements({ monthStartUtc: OCT_START, monthEndUtc: OCT_END, orders: [{ numericId: '12698000000000' }] });
+    } finally {
+      table.scanBySk = scan;
+    }
+    expect(scans).toBe(0);
   });
 });
 

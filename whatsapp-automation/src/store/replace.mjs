@@ -29,7 +29,6 @@
  *    preview went stale, taking the only record of what was promised with it.
  */
 import { table, VersionConflict } from './table.mjs';
-import { log } from '../log.mjs';
 import { RULES } from '../../messages/rules.mjs';
 
 const pk = (orderId) => `REPL#${orderId}`;
@@ -170,9 +169,6 @@ export async function patchRequest(orderId, seq, fields) {
  * carries only the keys: two copies of the state is two things to keep in step,
  * and this runs a handful of times a week.
  *
- * The scan fallback covers the window between the deploy that adds GSI2 and
- * the backfill; delete it once backfill-kind.mjs has run --live.
- *
  * A preview whose deadline has passed is NOT open. Nothing marks it EXPIRED
  * unless somebody taps it, so without this the daily digest would keep saying
  * "#1234 is waiting for your Confirm tap" about a preview that booked nothing
@@ -180,11 +176,7 @@ export async function patchRequest(orderId, seq, fields) {
  * digest that stops being read.
  */
 export async function listOpen(limit = 10, now = new Date()) {
-  let ptrs = await table.queryKind('replopen');
-  if (!ptrs.length) {
-    ptrs = await table.scanBySk('REPLOPEN');
-    if (ptrs.length) log.warn('replace: GSI2 is empty but pointers exist, run scripts/backfill-kind.mjs --live', { found: ptrs.length });
-  }
+  const ptrs = await table.queryKind('replopen');
   const rows = [];
   for (const p of ptrs.sort((a, b) => String(b.at).localeCompare(String(a.at)))) {
     const r = await getRequest(p.orderId, p.seq);

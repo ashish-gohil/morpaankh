@@ -99,21 +99,15 @@ describe('the writers stamp what the index needs', () => {
 /*
  * THE GUARD.
  *
- * Every scanBySk left in src/ is a deliberate fallback for the window between
- * the deploy that adds GSI2 and scripts/backfill-kind.mjs running --live. They
- * are listed here so a NEW one cannot be added quietly, and so that deleting
- * them after the backfill is a visible, failing-test-driven step rather than
- * something to remember.
+ * No reader in src/ may call scanBySk. Five did, as fallbacks for the window
+ * before the backfill, and each fired on every EMPTY query result, so they
+ * were most of the table's read bill. They were deleted on 2026-11-14 once a
+ * dry run of the backfill found nothing left to stamp. This test is what keeps
+ * a sixth from being added quietly.
  */
 describe('no new full-table scans', () => {
   const ALLOWED = new Set([
     'store/table.mjs', // the implementation itself
-    // Temporary fallbacks. Delete these, and these lines, after the backfill.
-    'store/cartCapture.mjs',
-    'store/cartRecovery.mjs',
-    'store/replace.mjs',
-    'store/subscriberOffer.mjs',
-    'pnl/sources/replacements.mjs',
   ]);
 
   const walk = (dir, rel = '') => {

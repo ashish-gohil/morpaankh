@@ -20,7 +20,6 @@
  *    window, the reminder guard and the outcome with it.
  */
 import { table, VersionConflict } from './table.mjs';
-import { log } from '../log.mjs';
 import { RULES } from '../../messages/rules.mjs';
 
 const recPk = (id) => `CART#${id}`;
@@ -217,22 +216,17 @@ export const getCartLinkMap = (token) => table.get(linkPk(token), 'MAP');
  * else's records. The `kind` key makes that structurally impossible now, and
  * the PK filter stays anyway: two guarantees cost one comparison.
  *
- * The scan fallback covers one window only, between the deploy that adds the
- * index and the backfill. Delete it once backfill-kind.mjs has run --live.
+ * NO SCAN FALLBACK. There was one, for the window between the deploy that
+ * added the index and the backfill, and it fired on every EMPTY result, which
+ * on a quiet store is most of them: an order with no cart behind it cost a
+ * full-table scan. The backfill was verified complete against the live table
+ * on 2026-11-14 (139 of 139 rows stamped), so an empty query now means empty.
  *
  * @param {string} [sinceISO] ignore records older than this
  */
 export async function allRecs(sinceISO) {
-  const mine = (rows) => rows.filter((rec) => String(rec.PK || '').startsWith('CART#'));
-  const rows = mine(await table.queryKind('cartrec', { sinceISO }));
-  if (rows.length) return rows;
-  const scanned = mine(await table.scanBySk('REC')).filter(
-    (rec) => !sinceISO || String(rec.createdAt || '') >= sinceISO,
-  );
-  if (scanned.length) {
-    log.warn('cartRecovery: GSI2 is empty but rows exist, run scripts/backfill-kind.mjs --live', { found: scanned.length });
-  }
-  return scanned;
+  const rows = await table.queryKind('cartrec', { sinceISO });
+  return rows.filter((rec) => String(rec.PK || '').startsWith('CART#'));
 }
 
 /**

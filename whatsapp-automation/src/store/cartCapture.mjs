@@ -15,7 +15,6 @@
  * short TTL and nothing downstream reads it again.
  */
 import { table } from './table.mjs';
-import { log } from '../log.mjs';
 // The id scheme belongs to the domain, which must not import this file back:
 // see the checkJs note in src/domain/cartCapture.mjs.
 import { captureIdFor, tokenFromCaptureId } from '../domain/cartCapture.mjs';
@@ -103,22 +102,12 @@ export const getCapture = (id) => table.get(pk(tokenFromCaptureId(id)), SK);
 /**
  * The captured carts, newest bound optional.
  *
- * A QUERY on GSI2, with a scan as the fallback. The fallback exists for one
- * window only: between the deploy that adds the index and the backfill that
- * stamps `kind` on the rows already in the table. An empty query result is
- * ambiguous during that window, so a scan confirms it, and a scan that finds
- * rows is logged loudly because it means the backfill has not been run.
- *
- * Delete the fallback once scripts/backfill-kind.mjs has run --live.
+ * A QUERY on GSI2 and nothing else. The scan fallback that used to follow an
+ * empty result was the single largest read on the table: the cart sweep calls
+ * this every five minutes and most windows hold no capture at all, so it
+ * scanned the whole table about 160 times a day. The backfill it was waiting
+ * for was verified complete on 2026-11-14.
  *
  * @param {string} [sinceISO] ignore captures older than this
  */
-export async function listCaptures(sinceISO) {
-  const rows = await table.queryKind('capcart', { sinceISO });
-  if (rows.length) return rows;
-  const scanned = (await table.scanBySk(SK)).filter((r) => !sinceISO || String(r.capturedAt || '') >= sinceISO);
-  if (scanned.length) {
-    log.warn('cartCapture: GSI2 is empty but rows exist, run scripts/backfill-kind.mjs --live', { found: scanned.length });
-  }
-  return scanned;
-}
+export const listCaptures = (sinceISO) => table.queryKind('capcart', { sinceISO });
