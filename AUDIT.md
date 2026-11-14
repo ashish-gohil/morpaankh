@@ -4,8 +4,9 @@ Done 2026-11-14. Covers the storefront theme and the WhatsApp automation service
 Section 1 (the map) was written before any code was changed. Sections 2 to 5 are the
 results: what was measured, what was found, what was fixed and what is left for a decision.
 
-Nothing here is deployed. Every fix is a local commit: 10 on `feat/wa-language`, 1 theme
-commit on `main`. The automation is not redeployed and the live theme is not pushed.
+**Everything is deployed** (2026-11-14, about 17:06 IST) and verified, see section 6. The
+commits are local only: 10 on `feat/wa-language`, 1 theme commit on `main`. Nothing has
+been pushed to GitHub.
 
 Two worktrees of one repository hold the code:
 
@@ -41,7 +42,7 @@ One CDK stack, `WaAutomation`, region ap-south-1. Source of truth: `iac/lib/stac
 | SNS `wa-automation-alerts` | Alarm email. |
 | Lambda layer `PnlLayer` | `exceljs` only, 51 MB unpacked. Attached to `wa-pnl-report` alone. |
 
-All 17 functions share one 2.2 MB / 131 file code asset, Node 24, arm64, 256 MB unless noted.
+All 16 functions share one code asset (1.9 MB in 131 files at the start of this audit), Node 24, arm64, 256 MB unless noted.
 
 ### 1.2 Entry points
 
@@ -202,7 +203,7 @@ Meta's channel pixel.
 | Typecheck | clean | clean |
 | Linter | none | `npm run lint`: 125 files, nothing unused (it found 20 on its first run) |
 | `synth:check` | 11 checks | 14 checks, all passing |
-| Lambda code bundle (each of 17 functions) | 1,936 KB, 131 files | 1,448 KB, 103 files |
+| Lambda code bundle (each of 16 functions) | 1,936 KB, 131 files | 1,448 KB, 103 files |
 | DynamoDB reads for one COD order, order to delivery | 36 | 26 |
 | DynamoDB writes for the same order | 19 | 20 (one added on purpose, see finding 7) |
 | Full-table scans per order webhook | 1 | 0 |
@@ -221,10 +222,10 @@ against 379 Query calls; about 12,000 read units a day against about 250 write u
 of the 660 KB table costs roughly 80 read units, so scans were almost all of the read bill.
 The "after" figure for the live table cannot exist until the changes are deployed.
 
-**Not measured:** Lighthouse and Core Web Vitals. Three routes were tried and all were shut:
-the keyless PageSpeed quota was exhausted, the storefront answers scripted fetches with 403,
-and the Chrome extension was not connected. The storefront numbers above are counted from
-the code and proven by two self-check scripts, not timed in a browser.
+**Lighthouse was not run.** The keyless PageSpeed quota was exhausted and the storefront
+answers scripted fetches with 403. After the deploy the live homepage was measured once in
+desktop Chrome instead (section 6). That is one load on one connection, not a mobile lab
+test.
 
 **Honest scale.** The AWS bill for this service is about USD 1.50 a month, and the read
 savings are cents today. They matter because scan cost grows with the table and the scans ran
@@ -297,7 +298,7 @@ Status is one of **fixed** (committed, with a test that fails on the old code), 
 
 ### Storefront
 
-13. **Two cart requests on every page view.** fixed locally, `58ee7f5`, not pushed live.
+13. **Two cart requests on every page view.** fixed, `58ee7f5`, live.
     The bottom nav re-fetched a cart count the server had already printed, and the cart
     capture script read the cart on every view although an empty cart can never be captured.
     The same commit makes the bubble follow cart changes made on the page; it was stale
@@ -346,11 +347,8 @@ not audited.
 
 ## 5. Decisions needed
 
-1. **Deploy the automation.** `cdk diff` shows new code for every function, one new
-   environment variable on the digest, and one IAM statement (the digest may read the
-   dead-letter queue's depth). Nothing else changes.
-2. **Push the theme change live.** Three files: `assets/tapi-ux.js`,
-   `assets/tapi-cart-capture.js`, `sections/tapi-cart-capture.liquid`.
+1. ~~Deploy the automation.~~ Done, see section 6.
+2. ~~Push the theme change live.~~ Done, see section 6.
 3. **Check the WhatsApp account's billing currency.** Meta's pricing page says an India
    account not billed in INR stops delivering on 1 Jan 2027. This could not be checked
    from the code.
@@ -359,3 +357,51 @@ not audited.
 6. **`shipping-integration/`**: a Shiprocket service that was never deployed. Delete or keep.
 7. **Branches.** `feat/wa-language` is 265 commits ahead of `main` and 36 behind, and
    carries a stale copy of the theme at its root and under `theme/`. Merging is overdue.
+
+---
+
+## 6. Deployment, 2026-11-14
+
+**Before deploying:** all gates passed (3,069 tests, typecheck, lint, 14 synth checks), and
+the new atomic update was run against the real table on one throwaway row: three concurrent
+nested patches all survived, a stale version was refused, the expiry was kept, and the row
+was deleted afterwards.
+
+**Automation.** `cdk diff` showed new code for all 16 functions, `DLQ_URL` on the digest and
+one IAM statement, nothing replaced or deleted. Deployed in 42 seconds; `cdk diff` reports no
+differences since.
+
+| Check after the deploy | Result |
+|---|---|
+| Functions on the new code | 16 of 16, one code hash |
+| Public routes, each sent a request it must refuse | 401, 403 or a redirect from every one |
+| Worker, a record of a kind it does not handle | handled, no failure |
+| Order sweep and cart sweep, invoked as their timers invoke them | both `ok`; 8 orders checked, 2 captures read through the index |
+| Real traffic in the first minutes | 2 inbound messages and 1 delivery receipt handled |
+| Error lines and crashes, all 16 log groups | 0 |
+| Alarms | 7 of 7 OK |
+| Dead-letter queue | 0 |
+| Digest's new permission | may read the queue's depth; receive, delete and send are denied |
+
+Not exercised: the daily digest itself (it runs at 09:30 and invoking it would send an extra
+one), and any path that messages a customer.
+
+**Theme.** The four live files were pulled first and matched the base of the change, so the
+push overwrote nothing else. Three files pushed to the live theme, pulled back, and identical
+to the commit. In Chrome on the live homepage: 0 cart requests on load (it was 2); a cart
+event carrying a count set the bubble with no request; one without a count read the cart once
+and restored the true figure.
+
+**Live homepage, one desktop load:** first byte 410 ms, DOM ready 1.3 s, load 2.2 s, largest
+paint 1.5 s (the hero image), layout shift 0, 215 requests, about 3.4 MB.
+
+22. **Three desktop hero slides weigh 841 KB and all load up front.** open.
+    They are PNG sources (`Gemini_Generated_Image_*.png`) of 316, 297 and 228 KB. They sit
+    stacked in the viewport, so lazy loading cannot defer the second and third. Re-exporting
+    the three as JPEG is the cheap fix and is an asset change, not a code one.
+
+**Scans, for the record.** The fallback ran about 176 times a day from 6 to 13 November. It
+stopped on its own at noon on the 14th, because a cart capture landed inside the sweep's
+window and the query stopped coming back empty. So the hour before the deploy shows no drop
+to compare against. The expected steady state is a handful of scans a day (the digest, the
+nightly review sweep, the tracking poller). Check `Scan` on the table's metrics after a day.
