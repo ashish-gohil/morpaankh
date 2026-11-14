@@ -306,11 +306,11 @@ Status is one of **fixed** (committed, with a test that fails on the old code), 
     Scripts are deferred, listeners are passive, the hero image is eager with a priority
     hint, cards are lazy with responsive sizes, fonts load without blocking.
 15. **Dead CSS in the blocking stylesheet.** open.
-    About 5 KB of rules in `theme-variables.css` target classes no template uses
-    (`tapi-customer*`, `reset__button`, `field__submit`). Not removed: class names are also
-    built at runtime (`template-…`, `animate--hover-…`), so an automated purge is unsafe,
-    and without a browser the result could not be checked by eye. Worth about 1 KB on the
-    wire.
+    53 rules in `theme-variables.css`, 7.1 KB minified, target classes no template or
+    script uses (`tapi-customer*`, `reset__button`, `field__submit`). Not removed: class
+    names are also built at runtime (`template-…`, `animate--hover-…`), so an automated
+    purge is unsafe, and without a browser the result could not be checked by eye. Those
+    rules compress to about 1.5 KB.
 16. **29 sections no template uses, and 4 orphaned snippets.** decision.
     None of it reaches a shopper. The sections are choices in the theme editor.
 
@@ -357,5 +357,5 @@ not audited.
 4. **Paid-webhook reconciliation** (finding 19): build it or leave it.
 5. **Unused theme sections and snippets** (finding 16): delete or keep.
 6. **`shipping-integration/`**: a Shiprocket service that was never deployed. Delete or keep.
-7. **Branches.** `feat/wa-language` is 265 commits ahead of `main` and 34 behind, and
+7. **Branches.** `feat/wa-language` is 265 commits ahead of `main` and 36 behind, and
    carries a stale copy of the theme at its root and under `theme/`. Merging is overdue.
