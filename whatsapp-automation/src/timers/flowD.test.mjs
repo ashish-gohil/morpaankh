@@ -197,6 +197,19 @@ describe('trackActiveShipments', () => {
    * ever, because the drop sits past the unchanged `continue`. #1165 and #1170
    * were re-tracked hourly at RTO_INITIATED for days.
    */
+  it('a finished shipment leaves the index but keeps its expiry', async () => {
+    await setAwbMap('AWB1', '777');
+    const before = await table.get('AWB#AWB1', 'MAP');
+    expect(before.expiresAt).toBeGreaterThan(0);
+    const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'Delivered', statusType: 'DL' } } } });
+    await trackActiveShipments(clients);
+    const after = await table.get('AWB#AWB1', 'MAP');
+    expect(after.activeShipment).toBeUndefined();
+    // Dropping the TTL here made this the one row the table kept for ever.
+    expect(after.expiresAt).toBe(before.expiresAt);
+    expect(after.orderId).toBe('777');
+  });
+
   it('drops a terminal shipment from the GSI even when the status has not changed', async () => {
     await setAwbMap('AWB1', '777');
     const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'RTO In Transit', statusType: 'RT' } } } });

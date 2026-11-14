@@ -28,6 +28,20 @@ const TERMINAL = ['DELIVERED', 'RTO_INITIATED', 'RTO_DELIVERED', 'LOST', 'CANCEL
  */
 const ACTIONABLE = ['DELIVERED', 'NDR', 'RTO_INITIATED', 'RTO_DELIVERED', 'LOST', 'OUT_FOR_DELIVERY'];
 
+/*
+ * Take a finished shipment out of the sparse index, and nothing else.
+ *
+ * The index key is `activeShipment`, so writing the row back without it is how
+ * a waybill stops being tracked. It used to be written back as three fields,
+ * { PK, SK, orderId }, which also dropped `expiresAt`: the row left the index
+ * and then never expired, the one kind of row in the table that TTL could not
+ * reach. Everything except the index key is kept now.
+ */
+function dropFromIndex(map) {
+  const { activeShipment: _gone, ...rest } = map;
+  return table.put(rest);
+}
+
 export async function trackActiveShipments(clients = realClients) {
   const active = await table.scanGsi1(); // AWB# MAP items: { PK, orderId, activeShipment }
   const awbs = active.map((a) => a.activeShipment).filter(Boolean);
@@ -56,7 +70,7 @@ export async function trackActiveShipments(clients = realClients) {
          * never dropped and came back every hour for ever. #1165 and #1170 sat
          * at RTO_INITIATED and were re-tracked 312 times each.
          */
-        if (TERMINAL.includes(state)) await table.put({ PK: map.PK, SK: 'MAP', orderId: map.orderId });
+        if (TERMINAL.includes(state)) await dropFromIndex(map);
         continue;
       }
       /*
@@ -100,7 +114,7 @@ export async function trackActiveShipments(clients = realClients) {
           { groupId: `order:${map.orderId}`, dedupId: `poll-${r.awb}-${state}` },
         );
       }
-      if (TERMINAL.includes(state)) await table.put({ PK: map.PK, SK: 'MAP', orderId: map.orderId }); // drop from GSI
+      if (TERMINAL.includes(state)) await dropFromIndex(map);
       changed += 1;
     }
   }
