@@ -1,7 +1,11 @@
 # Morpaankh codebase audit
 
-Started 2026-11-14. Covers the storefront theme and the WhatsApp automation service.
-Section 1 (the map) was written before any code was changed.
+Done 2026-11-14. Covers the storefront theme and the WhatsApp automation service.
+Section 1 (the map) was written before any code was changed. Sections 2 to 5 are the
+results: what was measured, what was found, what was fixed and what is left for a decision.
+
+Nothing here is deployed. Every fix is a local commit: 10 on `feat/wa-language`, 1 theme
+commit on `main`. The automation is not redeployed and the live theme is not pushed.
 
 Two worktrees of one repository hold the code:
 
@@ -190,85 +194,168 @@ Meta's channel pixel.
 
 ---
 
-## 2. Baseline (before any change)
+## 2. Measured, before and after
 
-| Metric | Value |
-|---|---|
-| Automation tests | 3,055 passing in 75 files, 6.2 s |
-| Typecheck | clean, 0.5 s |
-| `synth:check` | all passed, 1.9 s |
-| Linter | none configured |
-| Lambda code asset | 2,192 KB, 131 files, shipped to 17 functions |
-| P&L layer | 51 MB unpacked |
-| Theme blocking CSS (raw) | `base.css` 78.7 KB + `theme-variables.css` 132.2 KB + `tapi-ux.css` 22.0 KB |
-| Theme deferred JS on every page (raw) | about 170 KB across 9 files |
-| Lighthouse | not measured yet: the keyless PageSpeed quota is exhausted and the storefront answers scripted fetches with 403 |
+| Metric | Before | After |
+|---|---|---|
+| Automation tests | 3,055 in 75 files | 3,069 in 76 files, all passing |
+| Typecheck | clean | clean |
+| Linter | none | `npm run lint`: 125 files, nothing unused (it found 20 on its first run) |
+| `synth:check` | 11 checks | 14 checks, all passing |
+| Lambda code bundle (each of 17 functions) | 1,936 KB, 131 files | 1,448 KB, 103 files |
+| DynamoDB reads for one COD order, order to delivery | 36 | 26 |
+| DynamoDB writes for the same order | 19 | 20 (one added on purpose, see finding 7) |
+| Full-table scans per order webhook | 1 | 0 |
+| Shopify calls for the same order | 6 | 6 |
+| Billed WhatsApp templates for the same order | 1 | 1 |
+| Storefront cart requests per page view, empty cart | 2 | 0 |
+| Storefront cart requests per page view, cart with items | 2 | 1 |
+| Render-blocking CSS as Shopify serves it (minified, gzip) | 29.5 KB | 29.5 KB |
+
+The per-order numbers come from `src/callBudget.test.mjs`, which drives one ordinary COD
+order through the real handlers (order webhook, confirmation, delivery receipt, Confirm tap,
+dispatch, delivered) and now fails if the counts rise.
+
+**Live table, the 7 days to 2026-11-14 (before any of this is deployed):** 1,180 Scan calls
+against 379 Query calls; about 12,000 read units a day against about 250 write units. A scan
+of the 660 KB table costs roughly 80 read units, so scans were almost all of the read bill.
+The "after" figure for the live table cannot exist until the changes are deployed.
+
+**Not measured:** Lighthouse and Core Web Vitals. Three routes were tried and all were shut:
+the keyless PageSpeed quota was exhausted, the storefront answers scripted fetches with 403,
+and the Chrome extension was not connected. The storefront numbers above are counted from
+the code and proven by two self-check scripts, not timed in a browser.
+
+**Honest scale.** The AWS bill for this service is about USD 1.50 a month, and the read
+savings are cents today. They matter because scan cost grows with the table and the scans ran
+on a timer. The money that is actually spent is Meta's per-message charge, and there the
+service was already doing the right thing (finding 6).
 
 ---
 
-## 3. Findings so far (audit incomplete, nothing fixed yet)
+## 3. Findings, ranked by impact
 
-Status on 2026-11-14: the session stopped at its usage limit partway through the audit.
-Read so far: infrastructure, ingest, queue, store layer, send path, worker router, and the
-first half of Flow A. Not yet read: Flows B, C, R, W, replacements, variant change, timers,
-the Shopify and Delhivery clients, the P&L, and all of the theme's code.
+Status is one of **fixed** (committed, with a test that fails on the old code), **open**
+(left on purpose, reason given) or **decision** (needs yours, listed again in section 5).
 
-"Verified" means confirmed by reading the code or by a scan. "Reasoned" means it follows
-from the code but was not reproduced.
+### Reliability
 
-### High
+1. **Profile reads were never strongly consistent.** fixed, `44f3af3`.
+   `table.get` dropped its options argument, so the `{ consistent: true }` that the profile
+   store passes on purpose never reached DynamoDB. The memory backend ignores the flag, so
+   no test could see it. The effect is the one the code's own comment warns about: English
+   sent seconds after a customer taps Hindi, and a STOP missed by a read moments later.
+2. **A nested state patch could drop a field.** fixed, `44f3af3`.
+   `patchFlowA/B/C` read the state, merged, then wrote, and the version check covered only
+   the write's own second read. Order events queue by order and message statuses queue by
+   phone, so two handlers can write one order's state at once. Reproduced in a test against
+   a fake DynamoDB: the later writer overwrote the earlier one's field. A lost
+   `codConfirmAt` lets the 10 minute sweep re-arm a confirmation. `setAwaiting` and
+   `clearAwaiting` had the same shape. All now go through a new atomic `table.mutate`.
+3. **The DynamoDB client had no timeout.** fixed, `44f3af3`.
+   It was the only AWS client built without one, and the busiest. A hung call held an ingest
+   for 30 seconds (Shopify gives up at 5) or blocked an order's queue group for 6 minutes. A
+   source check now refuses any AWS client without a timeout.
+4. **A finished shipment lost its expiry.** fixed, `77fceff`.
+   Taking a waybill out of the tracking index rewrote its row without `expiresAt`, so the
+   row then lived for ever. One such row is on the live table.
+5. **A parked event could sit unseen.** fixed, `ed5d3af`.
+   The dead-letter alarm notifies once and is silent while it stays in alarm; on 13 Nov a
+   paid-link webhook sat for 21 hours. The daily digest now opens with the count whenever
+   the queue is not empty. One additive, read-only IAM statement.
 
-1. **Strongly consistent profile reads never happen.** `table.get` is exported as
-   `(pk, sk) => backend().get(pk, sk)` (`src/store/table.mjs:363`), which drops the options
-   argument. `getProfile` passes `{ consistent: true }` (`src/store/phoneProfile.mjs:32`)
-   and its comment calls that a deliberate decision, but the flag never reaches DynamoDB.
-   The memory backend ignores the option, so no test can see it. Effect named by the code's
-   own comment: English can go out seconds after a customer taps Hindi, and a STOP can be
-   missed by a read moments later. Verified. Fix is one line plus a test.
-2. **The DynamoDB client has no timeouts.** It is the only AWS client built without
-   `awsTimeouts()` (`src/store/table.mjs:108`), and it is the most used one. A hung call
-   holds an ingest for 30 s (Shopify gives up at 5 s) or blocks an order's queue group for
-   6 minutes. Verified. Fix is one line.
-3. **`patchFlowA`, `patchFlowB`, `patchFlowC` can drop fields.** Each reads the state,
-   merges the nested map, then calls `update`, whose version check covers only its own
-   second read (`src/store/orderState.mjs:63-78`). Order events queue under `order:<id>`
-   but message statuses queue under `phone:+<n>`, and `onWaStatus` calls `patchFlowA` too,
-   so the two can interleave. A dropped `codConfirmAt` would let the 10 minute sweep
-   re-arm a confirmation. Reasoned, not reproduced.
+### Cost per message and per run
 
-### Medium
+6. **Meta's pricing claim checked, and it holds.** no change needed.
+   Meta's own pricing page confirms that since 1 Oct 2026 a utility template inside an open
+   24 hour window is billed again, and each number gets 1,000 free free-form messages a
+   month. The service already sends free-form inside the window and a template only outside
+   it. In the measured journey 2 of 3 customer messages are free.
+7. **The free-message allowance was undercounted.** fixed, `8807acd`.
+   The counter sat in one caller of the send function. Every reply to a tap and every owner
+   alert in an open window was missed, so the digest's "N of 1,000 free" showed a fraction
+   of the truth. Counted at the single exit point now, at the cost of one write.
+8. **Five scan fallbacks were most of the read bill.** fixed, `894c475`.
+   Each was a full-table scan kept "until the index backfill has run", and each fired on
+   every empty query result. A dry run on the live table found the backfill complete (139
+   of 139 rows), so they were deleted.
+9. **One send read the same profile row up to four times.** fixed, `20e0326`.
+   Now one read per send. Also one SES client per container where there was one per email.
+10. **Reconcile's owner alerts were always a billed template.** fixed, `5c77807`.
+    They now use the same owner channel as every other alert: free-form in the window.
+11. **A quarter of every Lambda bundle was never loaded.** fixed, `c25a90e`.
+    Scripts, the lockfile, test doubles, fixtures. A new synth check walks every handler's
+    imports through the built bundle, so a wrong exclude fails before deploy.
 
-4. `awsBackend.update` reads with an eventually consistent get before its conditional put
-   (`src/store/table.mjs:167`). Never loses data, but can throw a needless version conflict
-   and fail the message. Reasoned.
-5. One send reads the same profile row 3 to 6 times: `inHumanTakeover`, `isUndeliverable`,
-   `langFor` in `tpl()`, plus `windowOpen` and a second `langFor` in `sendBest()`
-   (`src/worker/send.mjs:272-309`, `463-472`). One read would do. Verified.
-6. Tap handlers repeat work the router already did: `touchInbound` and `getState` run in
-   `onWaInbound` and again in each Flow A handler (`src/worker/index.mjs:138`, `338`;
-   `src/worker/flowA.run.mjs:745`). Verified.
-7. Ingest marks an event seen before it enqueues (`src/ingest/base.mjs:74-80`). A crash
-   between the two leaves the event marked and never queued, so the provider's retry is
-   dropped as a duplicate. Narrow window, but nothing reconciles a lost
-   `payment_link.paid`. Reasoned.
-8. `src/clients/email.mjs:40` builds a new SES client for every send. Verified.
+### Duplication and dead code
 
-### Low
+12. **Duplicated helpers folded, unused code removed.** fixed, `4a89f73`, `c6cf733`.
+    Four HTTP helpers copied across up to three handlers, three identical run-once
+    functions, the Delhivery staging switch repeated in three clients (under a comment
+    saying the copies must never differ), six dead exports, one dead function and twenty
+    unused imports. Behaviour unchanged.
 
-9. Unused code (scan result, confirm before deleting): `getPaylinkMap` is never called, so
-   every `PAYLINK#` row is written and never read; also `sideDone`, `STATES`,
-   `orderPhone`, `MAX_PER_ORDER`, `_resetLogistics`.
-10. Duplicated helpers: `lowerHeaders` in 3 files, `allowedOrigins` and `json` in 2,
-    `redirect` in 2, `cartRunOnce` identical to `subRunOnce`, `ttl` in 6, `nowOf` in 8,
-    `attrMap` in 2, Delhivery `BASE` in 3 and `tag` in 2.
-11. Every Lambda ships files it never loads: `package-lock.json` (164 KB),
-    `src/domain/pnl/fixtures.mjs` (144 KB), `scripts/` (112 KB),
-    `messages/golden.snapshot.json` (80 KB), the fake clients. About 500 KB of 2,192 KB.
+### Storefront
 
-### Not verified
+13. **Two cart requests on every page view.** fixed locally, `58ee7f5`, not pushed live.
+    The bottom nav re-fetched a cart count the server had already printed, and the cart
+    capture script read the cart on every view although an empty cart can never be captured.
+    The same commit makes the bubble follow cart changes made on the page; it was stale
+    after a quantity change or a quick add.
+14. **The theme's performance basics are already in place.** no change needed.
+    Scripts are deferred, listeners are passive, the hero image is eager with a priority
+    hint, cards are lazy with responsive sizes, fonts load without blocking.
+15. **Dead CSS in the blocking stylesheet.** open.
+    About 5 KB of rules in `theme-variables.css` target classes no template uses
+    (`tapi-customer*`, `reset__button`, `field__submit`). Not removed: class names are also
+    built at runtime (`template-…`, `animate--hover-…`), so an automated purge is unsafe,
+    and without a browser the result could not be checked by eye. Worth about 1 KB on the
+    wire.
+16. **29 sections no template uses, and 4 orphaned snippets.** decision.
+    None of it reaches a shopper. The sections are choices in the theme editor.
 
-- `src/worker/send.mjs:416` says Meta has billed utility templates inside the 24 hour
-  window since 1 Oct 2026. The whole session-message saving rests on that. It needs
-  checking against Meta's current pricing page.
-- Per-order API call counts: the harness was not built, so there are no numbers.
-- Storefront: nothing audited beyond the map, and no Lighthouse baseline.
+### Left open on purpose
+
+17. **Sends are at-least-once.** open.
+    A run-once record is written after its effect. If the write that follows a successful
+    send fails for several seconds, the redelivered message sends again. Writing the record
+    first would instead lose the message for good. The first is the better failure.
+18. **A crash between "mark seen" and "enqueue" loses the event.** open.
+    The window is milliseconds and needs the process to die, not merely fail: a failed
+    enqueue is already handled. Closing it costs a read on every webhook.
+19. **Nothing reconciles a payment whose webhook never arrives.** decision.
+    No case in 21 days of logs. It would be a paid-link check in the order sweep.
+20. **11 of 21 delivery receipts this month carried no pricing category.** open.
+    The digest prices those at nothing. The cause is unknown, so nothing was changed to fit
+    a guess: the worker now logs the field names of such a receipt. One day of logs after a
+    deploy will show the shape.
+21. **A payment link is created before the undeliverable check.** open.
+    The link is unused and costs nothing, but it is clutter in Razorpay.
+
+---
+
+## 4. What was not audited
+
+Read line by line: infrastructure, ingest, queue, store layer, send path, worker router,
+timers, and the first half of Flow A. Checked by scan only (unused code, duplicates, send
+call sites, client construction): Flows B, C, R, W, replacements, variant change, the Shopify
+and Delhivery clients, the P&L. `meta-outcomes/` and `shipping-integration/` were mapped and
+not audited.
+
+---
+
+## 5. Decisions needed
+
+1. **Deploy the automation.** `cdk diff` shows new code for every function, one new
+   environment variable on the digest, and one IAM statement (the digest may read the
+   dead-letter queue's depth). Nothing else changes.
+2. **Push the theme change live.** Three files: `assets/tapi-ux.js`,
+   `assets/tapi-cart-capture.js`, `sections/tapi-cart-capture.liquid`.
+3. **Check the WhatsApp account's billing currency.** Meta's pricing page says an India
+   account not billed in INR stops delivering on 1 Jan 2027. This could not be checked
+   from the code.
+4. **Paid-webhook reconciliation** (finding 19): build it or leave it.
+5. **Unused theme sections and snippets** (finding 16): delete or keep.
+6. **`shipping-integration/`**: a Shiprocket service that was never deployed. Delete or keep.
+7. **Branches.** `feat/wa-language` is 265 commits ahead of `main` and 34 behind, and
+   carries a stale copy of the theme at its root and under `theme/`. Merging is overdue.
