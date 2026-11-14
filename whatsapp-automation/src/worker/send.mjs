@@ -416,13 +416,27 @@ export async function sess(deps, phone, key, vars, ctx = {}) {
   const lang = sessionLang(key, want);
   const r = renderSession(key, resolveVars(vars, lang), { ...ctx, lang, rows: resolveRows(ctx.rows, lang) });
   const wa = deps.clients.whatsapp;
-  if (r.type === 'text') return wa.sendText({ to: phone, body: r.body });
-  if (r.type === 'buttons') return wa.sendButtons({ to: phone, body: r.body, buttons: r.buttons });
-  if (r.type === 'cta_url') return wa.sendCtaUrl({ to: phone, body: r.body, buttonText: r.buttonText, url: r.url });
-  // Without this line a 'list' would render and then be dropped by the
+  let res;
+  if (r.type === 'text') res = await wa.sendText({ to: phone, body: r.body });
+  else if (r.type === 'buttons') res = await wa.sendButtons({ to: phone, body: r.body, buttons: r.buttons });
+  else if (r.type === 'cta_url') res = await wa.sendCtaUrl({ to: phone, body: r.body, buttonText: r.buttonText, url: r.url });
+  // Without this branch a 'list' would render and then be dropped by the
   // `return null` below, which is exactly what happens to 'html' today.
-  if (r.type === 'list') return wa.sendList({ to: phone, body: r.body, buttonText: r.buttonText, rows: r.rows });
-  return null;
+  else if (r.type === 'list') res = await wa.sendList({ to: phone, body: r.body, buttonText: r.buttonText, rows: r.rows });
+  else return null;
+  /*
+   * COUNTED HERE, at the one place every free-form message leaves from.
+   *
+   * It used to be counted in sendBest alone, which is one caller of several:
+   * every reply to a tap and every owner alert sent in an open window comes
+   * straight through here and was never counted. All of them draw on the same
+   * 1,000 a month, so the digest's "N of 1,000 free" was a fraction of the
+   * real number and the warning at 900 would have fired long after the
+   * allowance was gone. A send that was skipped (dry run, allowlist) left
+   * nothing at Meta and is not counted.
+   */
+  if (res && !res.skipped) await soft('countServiceSend', () => countServiceSend(deps, ctx.now || new Date()), {});
+  return res;
 }
 
 /*
@@ -441,7 +455,7 @@ export async function sess(deps, phone, key, vars, ctx = {}) {
 const SERVICE_FREE_PER_MONTH = 1000;
 const SERVICE_WARN_AT = 900;
 
-async function countServiceSend(deps, phone, now) {
+async function countServiceSend(deps, now) {
   const month = istDayKey(now).slice(0, 7);
   const n = await table.addCount(`WACOUNT#${month}`, 'SERVICE', 'count', 1, {
     month,
@@ -482,8 +496,7 @@ export async function sendBest(deps, phone, key, vars, ctx = {}) {
         return { skipped: 'undeliverable', templateName: `session:${key}` };
       }
       const lang = ctx.lang || langIn(profile, phone);
-      const r = await sess(deps, phone, twin, vars, { ...ctx, lang });
-      await soft('countServiceSend', () => countServiceSend(deps, phone, now), {});
+      const r = await sess(deps, phone, twin, vars, { ...ctx, lang, now });
       metric('SessionInsteadOfTemplate', 1, { key });
       return { ...r, templateName: `session:${key}`, lang: langIn(profile, phone) };
     } catch (e) {

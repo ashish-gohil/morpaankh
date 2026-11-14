@@ -659,6 +659,21 @@ async function onWaStatus(m) {
   if (st.status === 'delivered') {
     const pricing = st.pricing || {};
     const category = String(pricing.category || 'unknown').toLowerCase();
+    /*
+     * 11 of the first 21 deliveries counted in November 2026 landed under
+     * `unknown`, which the digest then prices at nothing. Meta documents a
+     * category on every billed status, so a receipt without one is a shape
+     * this code does not know yet. FIELD NAMES ONLY, never values: this is
+     * here to learn the shape, and a status carries the customer's number.
+     */
+    if (!pricing.category) {
+      log.warn('wa status: delivered with no pricing category', {
+        statusKeys: Object.keys(st).sort().join(','),
+        pricingKeys: Object.keys(pricing).sort().join(','),
+        pricingType: pricing.type,
+        origin: st.conversation?.origin?.type,
+      });
+    }
     // `billable` is a boolean in the docs; absent means we cannot tell, and
     // assuming billable is the safe direction for a cost meter.
     const billable = pricing.billable === false ? 'free' : 'billable';

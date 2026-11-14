@@ -329,6 +329,25 @@ describe('sendBest takes the cheapest channel that arrives', () => {
     expect(row.count).toBe(2);
   });
 
+  it('counts a reply sent straight through sess, which is most of them', async () => {
+    // A tap is answered with sess() directly, never through sendBest, and the
+    // counter used to live in sendBest alone, so these were invisible.
+    const clients = makeFakeClients({});
+    await sess({ clients }, PHONE, 'cancel_kept', { order_number: '#1234' });
+    await sess({ clients }, PHONE, 'cancel_kept', { order_number: '#1234' });
+    await sess({ clients }, PHONE, 'cancel_kept', { order_number: '#1234' });
+    const month = new Date().toISOString().slice(0, 7);
+    expect((await table.get(`WACOUNT#${month}`, 'SERVICE')).count).toBe(3);
+  });
+
+  it('does not count a send that never left', async () => {
+    const clients = makeFakeClients({});
+    clients.whatsapp.sendText = async () => ({ messageId: 'dry_run:dry', skipped: 'dry_run' });
+    await sess({ clients }, PHONE, 'cancel_kept', { order_number: '#1234' });
+    const month = new Date().toISOString().slice(0, 7);
+    expect(await table.get(`WACOUNT#${month}`, 'SERVICE')).toBeNull();
+  });
+
   it('refuses a number WhatsApp has already rejected, on the session path too', async () => {
     const clients = makeFakeClients({});
     await touchInbound(PHONE, new Date());

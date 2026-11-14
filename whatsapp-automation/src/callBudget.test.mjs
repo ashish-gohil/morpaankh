@@ -200,4 +200,6 @@ describe('what one COD order costs in calls', () => {
 });
 
 /** Ceilings for the journey above. Lower them when a change earns it. */
-const BUDGET = { reads: 26, writes: 19, shopify: 6, whatsapp: 3 };
+// writes is 20 and not 19 on purpose: the reply to the tap is a free-form
+// message, and every one of those is counted against the monthly allowance.
+const BUDGET = { reads: 26, writes: 20, shopify: 6, whatsapp: 3 };
