@@ -55,6 +55,28 @@ function openReplacementsLine(replacements) {
  * Named, never counted, for the same reason as the replacements above: "1
  * template problem" is not something the owner can act on.
  */
+/**
+ * The dead-letter queue, when it holds anything. Said FIRST, before the counts.
+ *
+ * The only other signal is a CloudWatch alarm, and an alarm notifies on the
+ * change into ALARM and then says nothing while it stays there. On 2026-11-13
+ * a paid-link webhook sat parked for 21 hours behind an alarm that had already
+ * spoken once. The digest arrives every morning whatever state the alarm is
+ * in, so a parked event is repeated here until somebody deals with it.
+ *
+ * Nothing is added for zero, and nothing for `null`: unknown is not zero, and
+ * a line saying "0 parked" on a day the depth could not be read would be a
+ * number this service made up.
+ *
+ * @param {number|null|undefined} depth
+ */
+export function dlqLine(depth) {
+  if (!depth || depth < 0) return '';
+  const one = depth === 1;
+  return `ATTENTION: ${depth} event${one ? '' : 's'} failed every retry and ${one ? 'is' : 'are'} parked. ` +
+    `Nothing replays ${one ? 'it' : 'them'} until someone does. `;
+}
+
 function templateProblemsLine(problems) {
   /*
    * Takes { bad, badHi } now. An array is still accepted, because a digest
@@ -247,7 +269,8 @@ export function countEvents(states, { fromISO, toISO }) {
  *                          converted?: number, revenuePaise?: number,
  *                          skips?: {reason: string, count: number}[]},
  *           events?: Record<string, number>,
- *           waCounts?: Record<string, number>, waRates?: Record<string, number>}} [extra]
+ *           waCounts?: Record<string, number>, waRates?: Record<string, number>,
+ *           dlq?: number|null}} [extra]
  *   Counts that cannot be derived from a tag. "carts messaged" is one of them:
  *   an abandoned checkout has no order to tag, so it is counted off the Flow R
  *   records instead. "recovered" IS a tag, so it still comes from Shopify.
@@ -284,7 +307,8 @@ export function summarizeDigest(orders, extra = {}) {
   return {
     counts,
     line:
-      line
+      dlqLine(extra.dlq)
+      + line
       + waSpendLine(extra.waCounts || {}, extra.waRates || {})
       + subscriberOffersLine(extra.subscribers)
       + openReplacementsLine(extra.replacements)

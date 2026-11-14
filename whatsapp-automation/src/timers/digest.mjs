@@ -18,6 +18,7 @@ import { windowOpen, waCounts } from '../store/phoneProfile.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import { istParts, fromISTWall, addDays, formatISTDate } from '../lib/time.mjs';
 import { log } from '../log.mjs';
+import { dlqDepth } from '../queue.mjs';
 
 
 /*
@@ -172,8 +173,12 @@ export const handler = async () => {
   const month = `${p.y}-${String(p.mon + 1).padStart(2, '0')}`;
   const counts = (await soft('readWaCounts', () => waCounts(month), {})) || {};
 
+  // soft: a failed read is logged and the digest still goes, without the line.
+  const dlq = await soft('readDlqDepth', () => dlqDepth(), {});
+
   const { line } = summarizeDigest(norm, {
     cartsMessaged, replacements, templateProblems, subscribers, events,
+    dlq,
     waCounts: counts,
     waRates: RULES.waRatesInr,
   });

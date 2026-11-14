@@ -55,6 +55,22 @@ describe('summarizeDigest', () => {
     expect(summarizeDigest(orders).line).not.toContain('TEMPLATE');
   });
 
+  it('puts a parked event first, and repeats it every day it stays parked', () => {
+    const one = summarizeDigest([], { dlq: 1 }).line;
+    expect(one.startsWith('ATTENTION: 1 event failed every retry and is parked.')).toBe(true);
+    expect(one).toContain('0 COD asked'); // the ordinary counts still follow
+    expect(summarizeDigest([], { dlq: 3 }).line).toContain('3 events failed every retry and are parked');
+  });
+
+  it('says nothing when the queue is empty, and nothing when the depth is unknown', () => {
+    // Unknown is not zero. A digest must not report a number nobody read.
+    for (const dlq of [0, null, undefined]) {
+      const { line } = summarizeDigest([], { dlq });
+      expect(line).not.toContain('ATTENTION');
+      expect(line.startsWith('0 COD asked')).toBe(true);
+    }
+  });
+
   /*
    * FLOW W'S LINE, AND THE LENGTH OF THE WHOLE THING.
    *

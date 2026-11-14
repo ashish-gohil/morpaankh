@@ -19,8 +19,36 @@ let sqs = null;
 async function aws() {
   if (sqs) return sqs;
   const c = await import('@aws-sdk/client-sqs');
-  sqs = { client: new c.SQSClient({ region: config.region, ...awsTimeouts({ ingest: true }) }), SendMessageCommand: c.SendMessageCommand };
+  sqs = {
+    client: new c.SQSClient({ region: config.region, ...awsTimeouts({ ingest: true }) }),
+    SendMessageCommand: c.SendMessageCommand,
+    GetQueueAttributesCommand: c.GetQueueAttributesCommand,
+  };
   return sqs;
+}
+
+/**
+ * How many events are parked in the dead-letter queue.
+ *
+ * `null` means it cannot be known from here (no DLQ_URL, or the memory
+ * backend), which is not the same as zero and must never be reported as zero.
+ *
+ * Both counts are added. A message being looked at by someone is "not
+ * visible" for a while, and it is still parked.
+ *
+ * @returns {Promise<number|null>}
+ */
+export async function dlqDepth() {
+  if (!isAws() || !config.dlqUrl) return null;
+  const a = await aws();
+  const r = await a.client.send(
+    new a.GetQueueAttributesCommand({
+      QueueUrl: config.dlqUrl,
+      AttributeNames: ['ApproximateNumberOfMessages', 'ApproximateNumberOfMessagesNotVisible'],
+    }),
+  );
+  const at = r.Attributes || {};
+  return (Number(at.ApproximateNumberOfMessages) || 0) + (Number(at.ApproximateNumberOfMessagesNotVisible) || 0);
 }
 
 /**

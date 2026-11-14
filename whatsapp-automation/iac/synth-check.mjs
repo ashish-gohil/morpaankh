@@ -196,6 +196,29 @@ check('the P&L layer runs on either architecture', () => {
 });
 
 /*
+ * The digest is the only thing that repeats a non-empty dead-letter queue, so
+ * it needs both the queue's URL and the right to read its depth. Either one
+ * missing is silent: the read fails softly and the line simply never appears.
+ */
+check('the digest can read the dead-letter queue depth', () => {
+  const fn = resources.find(([, r]) => r.Type === 'AWS::Lambda::Function' && r.Properties?.FunctionName === 'wa-digest');
+  assert.ok(fn, 'wa-digest not found');
+  assert.ok(fn[1].Properties.Environment?.Variables?.DLQ_URL, 'wa-digest has no DLQ_URL');
+  const roleId = fn[1].Properties.Role?.['Fn::GetAtt']?.[0];
+  const statements = resources
+    .filter(([, r]) => r.Type === 'AWS::IAM::Policy' && (r.Properties?.Roles || []).some((x) => x.Ref === roleId))
+    .flatMap(([, r]) => r.Properties.PolicyDocument.Statement);
+  const actions = statements.flatMap((s) => [].concat(s.Action));
+  assert.ok(actions.includes('sqs:GetQueueAttributes'), 'the digest role cannot read queue attributes');
+  // Depth only. It must not be able to take a message off the queue.
+  const sqsWrites = statements
+    .filter((s) => JSON.stringify(s.Resource).includes('Dlq'))
+    .flatMap((s) => [].concat(s.Action))
+    .filter((a) => a !== 'sqs:GetQueueAttributes');
+  assert.deepEqual(sqsWrites, [], `the digest role can do more than read the depth: ${sqsWrites.join(', ')}`);
+});
+
+/*
  * The code asset excludes files no handler loads. This is the proof that the
  * exclude list is right: from every handler, follow each relative import
  * through the SYNTHESIZED asset and require the file to be there. A file

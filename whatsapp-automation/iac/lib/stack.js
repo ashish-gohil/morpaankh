@@ -569,6 +569,19 @@ class WaAutomationStack extends cdk.Stack {
      * it sends a one-line summary, never an attachment, so no SendRawEmail.
      */
     digestFn.addToRolePolicy(sesGrant());
+    /*
+     * The digest says how many events are parked in the dead-letter queue.
+     *
+     * The alarm on that queue notifies once, on the way into ALARM, and is
+     * silent for as long as it stays there, which is how a parked payment
+     * webhook went unseen for 21 hours on 2026-11-13. The digest goes out every
+     * morning regardless, so it repeats the count until the queue is empty.
+     *
+     * Read-only and on this one queue: GetQueueAttributes returns counts and
+     * cannot receive, delete or move a message.
+     */
+    digestFn.addEnvironment('DLQ_URL', dlq.queueUrl);
+    dlq.grant(digestFn, 'sqs:GetQueueAttributes');
 
     /*
      * The report reads and writes its bucket. The worker only writes, and only
