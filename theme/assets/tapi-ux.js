@@ -483,9 +483,85 @@
     });
   }
 
+  /* --------------------------------------------------------------------
+   * Saved-bag bar. A shopper who tapped the third cart message and came
+   * back sees what their private code takes off and when it really ends.
+   *
+   * Nothing is asked of the network unless Shopify's own discount_code
+   * cookie holds one of our private codes and there is a bag to go back to.
+   * The closing time and the clock both come from the server, so a phone
+   * with the wrong time cannot stretch the offer. The countdown itself is
+   * the announcement bar's: it hides at zero and never starts again.
+   * ------------------------------------------------------------------ */
+  var OFFER_KEY = 'tapi:cart-offer';
+  var OFFER_RECHECK_MS = 5 * 60 * 1000;
+
+  function recoveryCode() {
+    var m = String(document.cookie || '').match(/(?:^|;\s*)discount_code=([^;]+)/);
+    var code = '';
+    try { code = m ? decodeURIComponent(m[1]).toUpperCase() : ''; } catch (e) { /* malformed cookie */ }
+    // Kept in step with RECOVERY_CODE in tapi-offers.js.
+    return /^MORPAANKH[A-Z]*\d+$/.test(code) ? code : '';
+  }
+
+  function paintOfferBar(header, o) {
+    var bar = header.querySelector('.tapi-offerbar');
+    var open = o.live === true && o.end > Date.now();
+    if (bar && !open) {
+      bar.remove();
+    } else if (!bar && open) {
+      bar = document.createElement('div');
+      bar.className = 'tapi-announce tapi-offerbar';
+      bar.setAttribute('role', 'region');
+      bar.setAttribute('aria-label', 'Your saved bag');
+      bar.setAttribute('data-announce', '');
+      bar.setAttribute('data-end', String(Math.round(o.end / 1000)));
+      bar.innerHTML =
+        '<a class="tapi-announce__inner" href="/cart">' +
+        '<span class="tapi-announce__text">Your bag is saved. ₹' + Number(o.saving).toLocaleString('en-IN') + ' off ends in</span>' +
+        '<span class="tapi-offerbar__time">' +
+        '<span data-cd-d-group hidden><b data-cd-d>00</b>d </span>' +
+        '<b data-cd-h>00</b>:<b data-cd-m>00</b>:<b data-cd-s>00</b></span></a>';
+      // Inside the sticky header, so it stays in view without a second fixed layer.
+      header.insertBefore(bar, header.firstChild);
+      initAnnounce(header);
+    } else {
+      return;
+    }
+    document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px');
+  }
+
+  function initCartOffer() {
+    var code = recoveryCode();
+    var cfgEl = document.getElementById('tapi-cart-capture-config');
+    var header = document.querySelector('.section-header');
+    if (!code || !cfgEl || !header) return;
+    var cfg;
+    try { cfg = JSON.parse(cfgEl.textContent); } catch (e) { return; }
+    if (!cfg.offer || !(cfg.items > 0)) return;
+    var seen = null;
+    try { seen = JSON.parse(sessionStorage.getItem(OFFER_KEY)); } catch (e) { /* private mode */ }
+    if (seen && seen.code !== code) seen = null;
+    // Painted from the last answer first, so the header does not jump on every page.
+    if (seen) paintOfferBar(header, seen);
+    if (seen && Date.now() - seen.at < OFFER_RECHECK_MS) return;
+    fetch(cfg.offer + encodeURIComponent(code))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (o) {
+        if (!o) return;                       // a failed check leaves whatever is showing
+        var now = Date.now();
+        var left = o.live === true ? Date.parse(o.endsAt) - Date.parse(o.now) : 0;
+        var next = { code: code, at: now, live: left > 0 && o.savingInr > 0, saving: o.savingInr, end: now + left };
+        try { sessionStorage.setItem(OFFER_KEY, JSON.stringify(next)); } catch (e) { /* private mode */ }
+        paintOfferBar(header, next);
+      })
+      .catch(function () { /* no bar is the safe outcome: the code still works at checkout */ });
+  }
+
   function start() {
     trackRecentlyViewed();   // record this PDP view once
     watchCartChanges();      // the bubble itself is already right, see above
+    initCartOffer();         // silent unless a private cart code is in play
     boot(document);
   }
 

@@ -265,7 +265,7 @@
     if (!e.target || !e.target.closest) return;
     var ann = e.target.closest('.tapi-announce__inner');
     if (ann) {
-      var txt = document.querySelector('.tapi-announce__text');
+      var txt = ann.querySelector('.tapi-announce__text');
       track('select_promotion', { promotion_name: txt ? txt.textContent.trim() : 'announcement' });
     }
   }, true);

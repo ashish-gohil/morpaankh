@@ -248,6 +248,22 @@
 .tapi-wl__empty-title { font-family: var(--font-heading-family); font-weight: 500; font-size: clamp(2.2rem, 3vw, 3rem); margin: 0 0 1rem; }
 .tapi-wl__empty-text { color: var(--tapi-warm-grey); max-width: 46ch; margin: 0 auto 2.4rem; line-height: 1.7; }
 
+/* ============================ Saved-bag bar ============================ */
+/* Built by tapi-ux.js for a shopper holding a live private cart code. It sits
+   inside the sticky header and borrows the announcement bar's frame, in brand
+   green so it never reads as a second promotion. One line at 360px: sentence
+   case, and plain tabular digits in place of the announcement's tiles. */
+.tapi-offerbar { --ta-bg: var(--mor-primary, #2E4B3C); --ta-fg: #F8F4ED; border-bottom: 0; }
+.tapi-offerbar .tapi-announce__inner {
+  flex-wrap: nowrap; gap: 0.6rem; min-height: 4.4rem; padding: 0.6rem 1.2rem;
+  font-size: var(--fs-sm); font-weight: 500; letter-spacing: 0.01em; text-transform: none;
+}
+.tapi-offerbar__time { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tapi-offerbar__time b { font-weight: inherit; }
+
+/* The total before savings, struck through beside what is actually payable. */
+.tapi-cart-was { margin-right: 0.4em; font-size: var(--fs-sm); font-weight: 400; opacity: 0.72; }
+
 /* ============================ Mobile bottom nav ============================ */
 .tapi-botnav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 70;

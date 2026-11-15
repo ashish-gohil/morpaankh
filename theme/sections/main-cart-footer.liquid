@@ -65,7 +65,7 @@
                   {%- endif -%}
                   <div class="tapi-cart-sum__row tapi-cart-sum__row--total">
                     <h2 class="tapi-cart-sum__label">{{ 'sections.cart.estimated_total' | t }}</h2>
-                    <span class="tapi-cart-sum__value tnum">{{ cart.total_price | money_with_currency }}</span>
+                    <span class="tapi-cart-sum__value tnum">{%- if cart.total_discount > 0 -%}<s class="tapi-cart-was">{{ cart.original_total_price | money }}</s>{%- endif -%}{{ cart.total_price | money_with_currency }}</span>
                   </div>
                 </div>
 

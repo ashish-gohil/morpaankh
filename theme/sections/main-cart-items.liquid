@@ -508,7 +508,7 @@
 
         <div class="tapi-cart-aside__row tapi-cart-aside__row--total">
           <span class="tapi-cart-aside__label">Estimated total</span>
-          <span class="tapi-cart-aside__value tnum">{{ cart.total_price | money_with_currency }}</span>
+          <span class="tapi-cart-aside__value tnum">{%- if cart.total_discount > 0 -%}<s class="tapi-cart-was">{{ cart.original_total_price | money }}</s>{%- endif -%}{{ cart.total_price | money_with_currency }}</span>
         </div>
 
         <p class="tapi-cart-aside__note">Taxes included. Shipping calculated at checkout.</p>
@@ -564,7 +564,7 @@
               {{ 'sections.cart.checkout' | t }}
               <svg viewBox="0 0 20 20" width="15" height="15" fill="none" aria-hidden="true" focusable="false"><path d="M4 10h11M10.5 5 15.5 10l-5 5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
             </span>
-            <span class="tapi-cart-stickybar__amt tnum">{{ cart.total_price | money }}</span>
+            <span class="tapi-cart-stickybar__amt tnum">{%- if tapi_total_savings > 0 -%}<s class="tapi-cart-was">{{ cart.total_price | plus: tapi_total_savings | money }}</s>{%- endif -%}{{ cart.total_price | money }}</span>
           </button>
         </form>
       </div>
