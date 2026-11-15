@@ -405,3 +405,46 @@ stopped on its own at noon on the 14th, because a cart capture landed inside the
 window and the query stopped coming back empty. So the hour before the deploy shows no drop
 to compare against. The expected steady state is a handful of scans a day (the digest, the
 nightly review sweep, the tracking poller). Check `Scan` on the table's metrics after a day.
+
+## 7. Cart recovery rebuilt, 2026-11-15
+
+**Why.** From 16 October to 14 November, 56 carts reached the flow and 27 were messaged. Meta
+refused 11 of those under its per-person marketing limit, 15 arrived, 7 tapped the link, and
+one order used a code (#1239, later cancelled). Each shopper got exactly one attempt, and the
+code went out in it.
+
+**Owner's decisions (2026-11-14).** Two plain reminders, then the offer. The first stays at
+about 20 minutes, because 4 of the 7 taps came inside 10 minutes; the next two follow at 24
+and 72 hours. No stock counts on the storefront, since Shopify inventory here is placeholder
+stock.
+
+**Built.**
+
+| Part | Commit | State |
+| --- | --- | --- |
+| Three messages; the private code is minted only for the third | `b4a209a` (feat/wa-language) | not deployed |
+| `GET /cart-offer/{code}`: is this code open, what it saves, when it ends | `9ec475c` (feat/wa-language) | not deployed |
+| Saved-bag bar with a server-timed countdown; struck total on the cart | `8566fd3` (main) | not pushed to the live theme |
+| Eight `cart_reminder` templates, English and Hindi, with and without a photo | submitted 2026-11-15 | all APPROVED, MARKETING |
+
+**What holds it in place.** 3,184 service tests, including the two the spec asked for: the
+countdown equals the time left on the code itself, and an ended code reports closed.
+`node scripts/check-cart-offer.mjs` (12 checks) covers the storefront side: no request unless
+a private code is in the cookie, the clock is the server's, a closed code shows nothing.
+
+**Things worth knowing.**
+
+- The copy says "saved", never "reserved". Nothing holds stock.
+- The endpoint runs inside the cart-capture function: public, storefront origin only, no API
+  secret. It never logs the code and returns nothing about the customer.
+- The private code is a fixed amount with a minimum order, so the bar shows only when the bag
+  is not empty.
+- `tapi-offers.js` already left a private code alone. No change was needed there.
+- `cart_final_v1` is no longer sent by anything. Its definitions are still in the registries.
+- The bar was measured on the live header (44 px tall, one line at 360 px, header still
+  sticky) by injecting it into a browser tab. It has not been seen end to end with a real
+  code, because neither half is live yet.
+
+**To go live, in this order.** Deploy the service (the diff adds one route and lets API
+Gateway invoke cart-capture for it, so it needs `--require-approval never`). Then push the six
+theme files. The theme is safe to push first as well: with no endpoint it shows nothing.
