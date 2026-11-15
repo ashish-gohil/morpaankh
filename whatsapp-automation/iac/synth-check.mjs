@@ -118,14 +118,14 @@ check('the public routes are throttled, in CloudFormation s casing', () => {
   assert.ok(stage, 'no stage found');
   const rs = stage[1].Properties?.RouteSettings;
   assert.ok(rs && !Array.isArray(rs), 'RouteSettings must be a MAP keyed by route key, not a list');
-  for (const routeKey of ['POST /cart-capture', 'POST /subscribe', 'GET /p/{token}', 'GET /r/{token}', 'GET /w/{token}']) {
+  for (const routeKey of ['POST /cart-capture', 'POST /subscribe', 'GET /p/{token}', 'GET /r/{token}', 'GET /w/{token}', 'GET /cart-offer/{code}']) {
     const one = rs[routeKey];
     assert.ok(one, `no throttle for ${routeKey}`);
     assert.ok(Number(one.ThrottlingRateLimit) > 0, `${routeKey}: ThrottlingRateLimit missing (camelCase does nothing)`);
     assert.ok(Number(one.ThrottlingBurstLimit) > 0, `${routeKey}: ThrottlingBurstLimit missing`);
   }
   // CloudFormation rejects a route setting naming a route it has not created.
-  assert.ok((stage[1].DependsOn || []).length >= 5, 'the stage must depend on the routes it throttles');
+  assert.ok((stage[1].DependsOn || []).length >= 6, 'the stage must depend on the routes it throttles');
 });
 
 /*

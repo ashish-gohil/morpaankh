@@ -27,6 +27,7 @@ import { table } from '../store/table.mjs';
 import { istDayKey } from '../lib/time.mjs';
 import { log, metric, maskPhone } from '../log.mjs';
 import { lowerHeaders as lower, json, allowedOrigins } from '../lib/http.mjs';
+import { cartOffer } from './cart-offer.mjs';
 
 
 /* Higher than /subscribe's 5, because a cart legitimately changes several
@@ -149,6 +150,8 @@ export function cleanAttrs(raw) {
 
 
 export const handler = async (event) => {
+  // The other public storefront route this function serves. See cart-offer.mjs.
+  if (String(event?.routeKey || '').startsWith('GET /cart-offer/')) return cartOffer(event);
   const method = event?.requestContext?.http?.method || event?.httpMethod || 'POST';
   const headers = lower(event?.headers);
   const origin = headers.origin || '';

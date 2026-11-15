@@ -617,6 +617,8 @@ class WaAutomationStack extends cdk.Stack {
     route('/onboarding/exchange', [HttpMethod.POST], onboardingFn);
     route('/subscribe', [HttpMethod.POST, HttpMethod.OPTIONS], subscribeFn);
     route('/cart-capture', [HttpMethod.POST, HttpMethod.OPTIONS], cartCaptureFn);
+    // The storefront's countdown banner. Same function: public, and no secret.
+    route('/cart-offer/{code}', [HttpMethod.GET], cartCaptureFn);
 
     /*
      * PER-ROUTE THROTTLING, IN FRONT OF LAMBDA.
@@ -661,6 +663,7 @@ class WaAutomationStack extends cdk.Stack {
       'GET /p/{token}': limit(10, 20),
       'GET /r/{token}': limit(10, 20),
       'GET /w/{token}': limit(10, 20),
+      'GET /cart-offer/{code}': limit(5, 10),
     });
     for (const child of api.node.findAll()) {
       if (child.node?.defaultChild?.cfnResourceType === 'AWS::ApiGatewayV2::Route') {
