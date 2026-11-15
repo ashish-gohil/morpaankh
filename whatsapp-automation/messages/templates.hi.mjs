@@ -321,6 +321,38 @@ export const TEMPLATES_HI = {
     buttons: [urlBtn('Order पूरा करें', 'r'), qr('हमसे बात करें', 'R', 'help')],
   },
 
+  // Flow R's two plain reminders. No code, no saving, no deadline: see the
+  // English twins in templates.mjs for why.
+  cart_reminder: {
+    name: 'cart_reminder_hi_v1',
+    language: 'hi',
+    category: 'MARKETING',
+    header: imageHeader(SAMPLE_PRODUCT_IMAGE),
+    body:
+      'Hello {{customer_name}}, Morpaankh पर आने के लिए धन्यवाद। आपका बैग अब भी हमारे पास सहेजा हुआ है।\n\n' +
+      '{{item_line}}\n\n' +
+      'Morpaankh का हर पीस हमारे यहाँ से निकलने से पहले हाथ से जाँचा जाता है, और हम चाहेंगे कि अगला आपका हो। आपका बैग वैसे ही है जैसे आपने छोड़ा था, इसलिए Order पूरा करने में एक मिनट से भी कम लगेगा।\n\n' +
+      'नीचे दबाएँ और वहीं से आगे बढ़ें जहाँ आप रुके थे।',
+    examples: { customer_name: EX.customer_name, item_line: EX.item_line },
+    footer: STOP_FOOTER,
+    buttons: [urlBtn('Order पूरा करें', 'r'), qr('हमसे बात करें', 'R', 'help')],
+  },
+
+  cart_reminder_two: {
+    name: 'cart_reminder_two_hi_v1',
+    language: 'hi',
+    category: 'MARKETING',
+    header: imageHeader(SAMPLE_PRODUCT_IMAGE),
+    body:
+      'Hello {{customer_name}}, Morpaankh में रुचि दिखाने के लिए धन्यवाद। आपने जो बैग तैयार किया था, वह अब भी सहेजा हुआ है।\n\n' +
+      '{{item_line}}\n\n' +
+      'अगर साइज़, कपड़े या डिलीवरी को लेकर कोई सवाल आपको रोक रहा है, तो हमसे बात करें दबाएँ, हमारी टीम का कोई आपको जवाब देगा। आप अपना Order एक मिनट से भी कम में पूरा कर सकते हैं।\n\n' +
+      'हमें यह आप तक पहुँचाकर ख़ुशी होगी।',
+    examples: { customer_name: EX.customer_name, item_line: EX.item_line },
+    footer: STOP_FOOTER,
+    buttons: [urlBtn('Order पूरा करें', 'r'), qr('हमसे बात करें', 'R', 'help')],
+  },
+
   cart_final: {
     name: 'cart_final_hi_v1',
     language: 'hi',
@@ -482,6 +514,26 @@ export const PLAIN_HI = {
     examples: TEMPLATES_HI.cart_recovery.examples,
     footer: STOP_FOOTER,
     buttons: TEMPLATES_HI.cart_recovery.buttons,
+  },
+
+  cart_reminder: {
+    name: 'cart_reminder_plain_hi_v1',
+    language: 'hi',
+    category: 'MARKETING',
+    body: TEMPLATES_HI.cart_reminder.body,
+    examples: TEMPLATES_HI.cart_reminder.examples,
+    footer: STOP_FOOTER,
+    buttons: TEMPLATES_HI.cart_reminder.buttons,
+  },
+
+  cart_reminder_two: {
+    name: 'cart_reminder_two_plain_hi_v1',
+    language: 'hi',
+    category: 'MARKETING',
+    body: TEMPLATES_HI.cart_reminder_two.body,
+    examples: TEMPLATES_HI.cart_reminder_two.examples,
+    footer: STOP_FOOTER,
+    buttons: TEMPLATES_HI.cart_reminder_two.buttons,
   },
 
   cart_final: {

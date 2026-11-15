@@ -20,22 +20,23 @@ import { CART_RECOVERY_TITLE } from '../clients/shopify.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import {
   normalizeCheckout, cartEligible, computeCartOffer, personalCodeName, cartCode,
-  recoveryTimes, formatExpiresAt, formatTimeLeft, shopperKeys, sameShopper, identityKeys,
+  sequenceTimes, sequenceEnd, formatExpiresAt, formatTimeLeft, shopperKeys, sameShopper, identityKeys,
 } from '../domain/cart.mjs';
 import { capturedToCheckout, variantGidsOf, isCapturedId } from '../domain/cartCapture.mjs';
 import { getCapture, putCapture } from '../store/cartCapture.mjs';
 import { itemLine, heroImageUrl } from '../domain/order.mjs';
 import { formatINR } from '../lib/money.mjs';
 import { randomToken } from '../lib/ids.mjs';
-import { withinWindow } from '../lib/time.mjs';
+import { withinWindow, nextWindowTime, addHours } from '../lib/time.mjs';
 import {
   getRec, ensureRec, patchRec, setOutcome, cartRunOnce, recordCartMessage,
   getPhoneLock, lockPhone, releasePhoneLock, setCartLinkMap, alertOncePerDay,
   parkForWindow, getParked, clearParked, allRecs, markOrdered, getOrdered,
+  setCartCodeMap, getCartCodeMap,
 } from '../store/cartRecovery.mjs';
 import { liveSubscriberOffer } from '../store/subscriberOffer.mjs';
 import {
-  isOptedOut, isUndeliverable, getProfile, canSendMarketing, markMarketing, touchInbound, windowOpen,
+  isOptedOut, isUndeliverable, undeliverableIn, getProfile, canSendMarketing, markMarketing, touchInbound, windowOpen,
 } from '../store/phoneProfile.mjs';
 import { scheduleTimer, cancelTimer } from '../timers/schedule.mjs';
 import { verifiedPhoneFromNoteAttributes } from '../lib/phone.mjs';
@@ -61,6 +62,34 @@ function cartVars(n, rec, now) {
     time_left: lazy((l) => formatTimeLeft(new Date(rec.codeEndsAt).getTime() - now.getTime(), l)),
   };
 }
+
+/** The two reminders say nothing of a code, so they take nothing about one. */
+const reminderVars = (n) => ({
+  customer_name: lazy((l) => langName(l, n.firstName)),
+  item_line: lazy((l) => itemLine(n, l) || str(l, 'yourBag')),
+});
+
+/*
+ * The sequence, in one place. Stage 1 and 2 are the plain reminders; stage 3
+ * is the only one that carries the private code.
+ */
+const KEY_OF = { 1: 'cart_reminder', 2: 'cart_reminder_two', 3: 'cart_recovery' };
+const STAGE_OF = { cart_reminder: 1, cart_reminder_two: 2, cart_recovery: 3 };
+const SENT_FIELD = { 1: 'firstSentAt', 2: 'secondSentAt', 3: 'thirdSentAt' };
+const STEP_OF = { 2: 'second', 3: 'third' };
+const LATER_STEPS = ['second', 'third', 'final']; // 'final' is the retired two-message timer
+
+/** True once any message of the sequence was accepted for sending. */
+const anySent = (rec) => Boolean(rec?.firstSentAt || rec?.secondSentAt || rec?.thirdSentAt);
+
+/** When we last had a message accepted, or failing that when the sequence began. */
+const lastSentMs = (rec) =>
+  Math.max(0, ...[rec.thirdSentAt, rec.secondSentAt, rec.firstSentAt, rec.seqAt].map((t) => (t ? new Date(t).getTime() : 0)));
+
+const stageVars = (stage, n, rec, now) => (stage === 3 ? cartVars(n, rec, now) : reminderVars(n));
+
+const cancelLater = (checkoutId) =>
+  Promise.all(LATER_STEPS.map((step) => soft('cartCancelTimer', () => cancelTimer({ flow: 'R', orderId: String(checkoutId), step }), { checkoutId, step })));
 
 /**
  * Has this person ordered since they walked away? Asked of SHOPIFY, not of our
@@ -216,6 +245,31 @@ async function shopifyVouchesFor(deps, phone, now) {
 }
 
 /**
+ * The live public discount codes, or null when they cannot be read.
+ *
+ * FAILS CLOSED. Without them there is no way to know what the cart page
+ * already offers, and a private code that saves less than the public one is
+ * worse than no message. The owner is told once a day, not once a cart.
+ */
+async function readPublicCodes(deps, checkoutId, now) {
+  try {
+    return await deps.clients.shopify.publicCodeDiscounts();
+  } catch (e) {
+    log.error('cart: could not read the live discount codes, refusing to offer blind', { err: e.message });
+    await soft('cartPublicCodesAlert', async () => {
+      if (await alertOncePerDay('public-codes', now)) {
+        await ownerAlert(
+          deps,
+          'cart recovery',
+          'cart recovery cannot read the live discount codes, so it is sending nothing rather than offer less than the cart page already shows. Check the app has read_discounts',
+        );
+      }
+    }, { checkoutId });
+    return null;
+  }
+}
+
+/**
  * Send one cart message by whichever channel can actually reach them.
  *
  * Inside the 24 hour service window a free-form message is NOT a template: it
@@ -351,22 +405,8 @@ export async function onFirst(checkoutId, deps) {
    * page offering Rs 150. A private code worth less than the public one is
    * worse than sending nothing at all.
    */
-  let publicCodes;
-  try {
-    publicCodes = await deps.clients.shopify.publicCodeDiscounts();
-  } catch (e) {
-    log.error('cart: could not read the live discount codes, refusing to offer blind', { err: e.message });
-    await soft('cartPublicCodesAlert', async () => {
-      if (await alertOncePerDay('public-codes', now)) {
-        await ownerAlert(
-          deps,
-          'cart recovery',
-          'cart recovery cannot read the live discount codes, so it is sending nothing rather than offer less than the cart page already shows. Check the app has read_discounts',
-        );
-      }
-    }, { checkoutId });
-    return setOutcome(checkoutId, 'no-public-codes');
-  }
+  const publicCodes = await readPublicCodes(deps, checkoutId, now);
+  if (!publicCodes) return setOutcome(checkoutId, 'no-public-codes');
 
   const offer = computeCartOffer({
     bagPaise: n.bagPaise,
@@ -415,28 +455,29 @@ export async function onFirst(checkoutId, deps) {
     return setOutcome(checkoutId, `send-${gated}`);
   }
 
-  /*
-   * The clock is computed ONCE and stored. Both messages, the Shopify code's
-   * own end date and the reminder timer all read it back, so a redelivery or a
-   * retry can never tell the customer a different closing time than the code
-   * actually has.
-   */
-  const times = recoveryTimes(now, RULES);
-  const made = await cartRunOnce(checkoutId, 'code', () => createUniqueCode(deps, n, offer, times.codeEndsAt, now));
   const token = await cartRunOnce(checkoutId, 'link', async () => {
     const t = randomToken();
     await setCartLinkMap(t, checkoutId);
     return t;
   });
 
+  /*
+   * THE CLOCK IS SET ONCE, HERE, and both later messages read it back.
+   *
+   * No code is made at this point. The first two messages are reminders and
+   * the private code belongs to the third, so `offer` above was only the
+   * question "could this bag be offered anything at all": a bag that could
+   * not is not worth three messages, and that keeps this flow talking to
+   * exactly the carts it talked to before.
+   */
+  const times = sequenceTimes(now, RULES);
   await patchRec(checkoutId, {
     bag: n.bagPaise,
     floor: offer.floorPaise,
-    offerPaise: offer.offerPaise,
-    code: made.code,
-    discountId: made.discountId,
-    codeEndsAt: times.codeEndsAt.toISOString(),
-    reminderAt: times.reminderAt.toISOString(),
+    seqAt: now.toISOString(),
+    secondAt: times.secondAt.toISOString(),
+    thirdAt: times.thirdAt.toISOString(),
+    lastStage: 1,
     token,
     recoveryUrl: n.recoveryUrl,
     /*
@@ -454,10 +495,32 @@ export async function onFirst(checkoutId, deps) {
     checkoutCreatedAt: n.createdAt,
   });
 
-  const rec = await getRec(checkoutId);
+  /*
+   * BOTH LATER MESSAGES ARE ARMED BEFORE THIS ONE IS SENT.
+   *
+   * Meta refuses four in ten of this flow's templates for a reason that has
+   * nothing to do with us (131049), and it usually says so on the status
+   * webhook, minutes after accepting the message. Arming the next two only
+   * after a clean send would mean a shopper who was refused once is never
+   * tried again, which is how it worked before. Each timer re-checks
+   * everything when it fires, so arming one for a sequence that then ends
+   * (an order, a STOP, a dead number) costs a no-op.
+   */
+  for (const stage of [2, 3]) {
+    await soft('cartArmLater', () =>
+      scheduleTimer({
+        flow: 'R',
+        orderId: String(checkoutId),
+        step: STEP_OF[stage],
+        at: stage === 2 ? times.secondAt : times.thirdAt,
+        groupId: group(phone),
+        now,
+      }), { checkoutId, stage });
+  }
+
   let res;
   try {
-    res = await sendCart(deps, phone, 'cart_recovery', cartVars(n, rec, now), {
+    res = await sendCart(deps, phone, KEY_OF[1], reminderVars(n), {
       orderId: String(checkoutId),
       token,
       imageUrl: heroImageUrl(n),
@@ -468,14 +531,7 @@ export async function onFirst(checkoutId, deps) {
   // Already on the do-not-send list: no lock, because they got nothing.
   if (res?.skipped) return setOutcome(checkoutId, `send-${res.skipped}`);
 
-  /*
-   * ACCEPTED. The two writes that must not be lost go first and are NOT soft:
-   * firstSentAt is what stops a second message 1, and the phone lock is the
-   * 30-day promise. Everything after this is bookkeeping, and a failure there
-   * must not redeliver a record whose message has already gone out.
-   */
-  await patchRec(checkoutId, { firstSentAt: now.toISOString(), wamids: [res.messageId].filter(Boolean) });
-  await lockPhone(phone, { checkoutId, until: new Date(now.getTime() + r().cooldownDays * 86400 * 1000), now });
+  await stageSent(checkoutId, 1, res, now, phone, []);
   /*
    * soft: a throw here would redeliver a record whose message has already gone
    * out, and firstSentAt would then short-circuit it, so the stamp would be
@@ -487,18 +543,30 @@ export async function onFirst(checkoutId, deps) {
   // message that never touched the cap in the first place.
   if (!viaSession) await soft('cartMarkMarketing', () => markMarketing(phone, now), { checkoutId });
   metric(viaSession ? 'CartFirstSentSession' : 'CartFirstSent', 1);
+  return { sent: true };
+}
 
-  await soft('cartRecordMessage', () => recordCartMessage(checkoutId, res.messageId, { key: 'cart_recovery', template: res.templateName }), { checkoutId });
-  await soft('cartArmFinal', () =>
-    scheduleTimer({
-      flow: 'R',
-      orderId: String(checkoutId),
-      step: 'final',
-      at: new Date(rec.reminderAt),
-      groupId: group(phone),
-      now,
-    }), { checkoutId });
-  return { sent: true, code: made.code };
+/**
+ * A stage was accepted for sending.
+ *
+ * The two writes that must not be lost go first and are NOT soft: the sent
+ * stamp is what stops a second copy of this message, and the phone lock is the
+ * 30-day promise. Everything after is bookkeeping, and a failure there must
+ * not redeliver a record whose message has already gone out.
+ *
+ * lockPhone is a lease, so calling it again for a later stage of the same
+ * sequence is a no-op that returns false.
+ */
+async function stageSent(checkoutId, stage, res, now, phone, wamids) {
+  await patchRec(checkoutId, {
+    [SENT_FIELD[stage]]: now.toISOString(),
+    lastStage: stage,
+    deliveryFailed: false,
+    deliveryError: null,
+    wamids: [...(wamids || []), res.messageId].filter(Boolean),
+  });
+  await lockPhone(phone, { checkoutId, until: new Date(now.getTime() + r().cooldownDays * 86400 * 1000), now });
+  await soft('cartRecordMessage', () => recordCartMessage(checkoutId, res.messageId, { key: KEY_OF[stage], template: res.templateName }), { checkoutId });
 }
 
 /**
@@ -523,15 +591,30 @@ async function handleSendFailure(deps, checkoutId, step, e, now, phone) {
   const code = e?.waCode;
   if (isWindowDeliverable(code)) {
     /*
-     * The park lives exactly as long as the offer does. Using the code's own
-     * end date rather than a fresh rule is what stops onWindowOpen ever
-     * delivering a message whose code has already closed.
+     * Parked for as long as the sequence has something left to say: until the
+     * code closes once there is one, and until it would have closed before
+     * that. onWindowOpen can then never deliver a message whose code is shut.
+     *
+     * 'waiting-window' is NOT terminal. The later timers are already armed and
+     * will try again as templates, a day or more on, which is the spacing Meta
+     * asks for after this refusal.
      */
     const rec = await getRec(checkoutId);
-    const until = rec?.codeEndsAt ? new Date(rec.codeEndsAt) : new Date(now.getTime() + 24 * 3600 * 1000);
+    const until = sequenceEnd(rec, RULES);
     if (phone) await soft('cartPark', () => parkForWindow(phone, checkoutId, until, now), { checkoutId });
     log.warn('cart: Meta refused the template for this recipient, parked for a service window', { checkoutId, step, waCode: code, until: until.toISOString() });
     metric('CartParkedForWindow', 1);
+    await patchRec(checkoutId, { deliveryFailed: true, deliveryError: code });
+    /*
+     * The phone is held while the later messages retry, exactly as it is when
+     * Meta refuses on the status webhook instead. Without it a second cart
+     * from the same person could start a second sequence alongside this one.
+     * It goes back if the last message is refused too and nothing was seen.
+     */
+    if (step === 'first' && phone) {
+      await lockPhone(phone, { checkoutId, until: new Date(now.getTime() + r().cooldownDays * 86400 * 1000), now });
+    }
+    if (step === 'third' && phone) await releaseIfUnseen(checkoutId, phone);
     return setOutcome(checkoutId, 'waiting-window');
   }
   if (code === 131026) {
@@ -545,84 +628,197 @@ async function handleSendFailure(deps, checkoutId, step, e, now, phone) {
         await ownerAlert(deps, 'cart recovery', `the cart recovery template could not be used (${code}). Cart messages are stopped until it is fixed`);
       }
     }, { checkoutId });
-    return setOutcome(checkoutId, 'template-unusable');
+    /*
+     * Terminal for the first message only. Each stage has its own template,
+     * so the second one being paused or still in review says nothing about
+     * the third, and must not cost the shopper the offer.
+     */
+    if (step === 'first') return setOutcome(checkoutId, 'template-unusable');
+    await patchRec(checkoutId, { [`${step}Skipped`]: 'template-unusable', [`${step}SkippedAt`]: now.toISOString() });
+    return { skipped: 'template-unusable' };
   }
   throw e; // genuinely transient: let SQS redeliver
 }
 
 /**
- * The reminder, two hours before the code closes.
+ * Everything that must be true before the second or third message goes.
  *
- * Eleven reasons not to send, and the one that fired is recorded, because
- * "why did this customer not get the reminder" is otherwise unanswerable.
+ * A dozen reasons not to send, and the one that fired is recorded on the row,
+ * because "why did this customer not get the next message" is otherwise
+ * unanswerable. Returns the fresh bag when the answer is yes.
+ *
+ * A REFUSED EARLIER MESSAGE DOES NOT STOP A LATER ONE. It used to: the old
+ * reminder was skipped whenever message 1 had failed, and Meta's 131049 fails
+ * four in ten. Only a number that cannot receive WhatsApp at all ends the
+ * sequence, and that is read from the profile, where 131026 is recorded.
  */
-export async function onFinal(checkoutId, deps) {
+async function laterStage(checkoutId, stage, deps) {
   const now = nowOf(deps);
   const rec = await getRec(checkoutId);
   const stop = async (reason) => {
-    log.info('cart: no reminder', { checkoutId, reason });
-    await patchRec(checkoutId, { finalSkipped: reason, finalSkippedAt: now.toISOString() });
+    log.info('cart: message not sent', { checkoutId, stage, reason });
+    await patchRec(checkoutId, { [`${STEP_OF[stage]}Skipped`]: reason, [`${STEP_OF[stage]}SkippedAt`]: now.toISOString() });
     return { skipped: reason };
   };
 
+  // No row to write a reason on, and writing one would invent a cart.
+  if (!rec) {
+    log.info('cart: message not sent', { checkoutId, stage, reason: 'no-record' });
+    return { skipped: 'no-record' };
+  }
   if (!config.flows.R.enabled) return stop('flow-r-off');
-  if (!rec) return stop('no-record');
-  if (!rec.firstSentAt) return stop('no-first-message');
-  if (rec.finalSentAt) return stop('already-sent');
-  if (rec.outcome) return stop(`outcome-${rec.outcome}`);
-  if (rec.deliveryFailed) return stop('first-message-failed');
+  if (!rec.seqAt) return stop('sequence-not-started');
+  if (rec[SENT_FIELD[stage]]) return stop('already-sent');
+  if (rec.outcome && rec.outcome !== 'waiting-window') return stop(`outcome-${rec.outcome}`);
   if (rec.helpRequestedAt) return stop('asked-for-a-person');
 
   const phone = rec.phone;
   if (!phone) return stop('no-phone');
-  if (await isOptedOut(phone)) return stop('opted-out');
-
-  /*
-   * They have written to us since message 1. Somebody is talking to them, or
-   * about to be, and a scheduled nudge landing in the middle of that is the
-   * most obviously robotic thing this service could do.
-   */
+  // One read of the profile answers the next three questions.
   const profile = await getProfile(phone);
-  if (profile.lastInboundAt && new Date(profile.lastInboundAt).getTime() > new Date(rec.firstSentAt).getTime()) {
+  if (profile.optOut) return stop('opted-out');
+  if (undeliverableIn(profile, now)) return stop('undeliverable');
+  /*
+   * If they have written to us since our last message, a person is already
+   * talking to them, and a templated nudge on top of that conversation is
+   * exactly the kind of thing that gets a number blocked.
+   */
+  if (profile.lastInboundAt && new Date(profile.lastInboundAt).getTime() > lastSentMs(rec)) {
     return stop('they-replied');
   }
 
-  if (rec.discountId) {
-    const usage = await deps.clients.shopify.discountUsageCount(rec.discountId);
-    if (usage.count > 0) return stop('code-used');
-  }
-
-  const raw = await readCheckout(deps, checkoutId);
-  const n = normalizeCheckout(raw);
+  const n = normalizeCheckout(await readCheckout(deps, checkoutId));
   if (!n) return stop('checkout-gone');
   if (n.completedAt) return stop('completed');
   if (await orderedSince(deps, n, now)) return stop('ordered');
 
-  if (!withinWindow(now, r().sendWindow)) return stop('outside-window');
-  const leftMs = new Date(rec.codeEndsAt).getTime() - now.getTime();
-  // Under half an hour there is no time left to act on it, so the reminder
-  // would only be telling them they have missed something.
-  if (leftMs < r().finalMinRemainingMin * 60000) return stop('too-close-to-the-end');
+  /*
+   * Late, and now outside the hours we message in. Moved to the next opening
+   * rather than dropped: for the third message, dropping it would mean the
+   * shopper is never shown the offer at all.
+   */
+  if (!withinWindow(now, r().sendWindow)) {
+    const at = nextWindowTime(now, r().sendWindow);
+    await soft('cartDeferStage', () =>
+      scheduleTimer({ flow: 'R', orderId: String(checkoutId), step: STEP_OF[stage], at, groupId: group(phone), now }), { checkoutId, stage });
+    log.info('cart: outside the send window, moved to the next opening', { checkoutId, stage, at: at.toISOString() });
+    return { deferred: at.toISOString() };
+  }
+  return { rec, n, phone, now, stop };
+}
 
+/**
+ * Give the 30-day lock back when a sequence ended and the shopper saw none of
+ * it. Holding a month's cooldown against messages nobody received would
+ * silence that person for nothing.
+ */
+async function releaseIfUnseen(checkoutId, phone) {
+  const rec = await getRec(checkoutId);
+  if (!rec || rec.deliveredAny) return;
+  log.warn('cart: the sequence ended with nothing delivered, releasing the phone lock', { checkoutId });
+  await releasePhoneLock(phone);
+}
+
+/** Send one later stage and record it. */
+async function sendStage(deps, checkoutId, stage, ready, rec) {
+  const { n, phone, now, stop } = ready;
+  await patchRec(checkoutId, { lastStage: stage });
   let res;
   try {
-    res = await sendCart(deps, phone, 'cart_final', cartVars(n, rec, now), {
+    res = await sendCart(deps, phone, KEY_OF[stage], stageVars(stage, n, rec, now), {
       orderId: String(checkoutId),
       token: rec.token,
       imageUrl: heroImageUrl(n),
     }, await windowOpen(phone, now));
   } catch (e) {
-    return handleSendFailure(deps, checkoutId, 'final', e, now, phone);
+    return handleSendFailure(deps, checkoutId, STEP_OF[stage], e, now, phone);
   }
   if (res?.skipped) return stop(`send-${res.skipped}`);
-
-  await patchRec(checkoutId, {
-    finalSentAt: now.toISOString(),
-    wamids: [...(rec.wamids || []), res.messageId].filter(Boolean),
-  });
-  metric('CartFinalSent', 1);
-  await soft('cartRecordFinal', () => recordCartMessage(checkoutId, res.messageId, { key: 'cart_final', template: res.templateName }), { checkoutId });
+  await stageSent(checkoutId, stage, res, now, phone, rec.wamids);
+  metric(stage === 2 ? 'CartSecondSent' : 'CartThirdSent', 1);
   return { sent: true };
+}
+
+/**
+ * The second message, a day after the first: still a plain reminder.
+ *
+ * It asks whether a question is in the way and offers a person. That is the
+ * useful thing to say a day on, and a reply does more than any template can:
+ * it opens the 24 hour window, so the third message can go free-form, free of
+ * charge and outside Meta's per-person marketing limit.
+ */
+export async function onSecond(checkoutId, deps) {
+  const ready = await laterStage(checkoutId, 2, deps);
+  if (!ready.rec) return ready;
+  return sendStage(deps, checkoutId, 2, ready, ready.rec);
+}
+
+/**
+ * The third message, three days after the first: the private code.
+ *
+ * This is the only place a code is made. The offer is worked out NOW, against
+ * the bag and the public codes as they stand today, not as they stood three
+ * days ago: a public code launched yesterday could otherwise beat the private
+ * one we are about to present as the better deal.
+ */
+export async function onThird(checkoutId, deps) {
+  const ready = await laterStage(checkoutId, 3, deps);
+  if (!ready.rec) return ready;
+  const { n, phone, now } = ready;
+  // Stopping here ends the sequence, so the lock is reconsidered as well.
+  const stop = async (reason) => {
+    const out = await ready.stop(reason);
+    await releaseIfUnseen(checkoutId, phone);
+    return out;
+  };
+
+  const publicCodes = await readPublicCodes(deps, checkoutId, now);
+  if (!publicCodes) return stop('no-public-codes');
+  const offer = computeCartOffer({
+    bagPaise: n.bagPaise,
+    ownDiscountPaise: n.ownDiscountPaise,
+    quantity: n.quantity,
+    publicCodes,
+    rules: RULES,
+  });
+  if (!offer.ok) {
+    log.info('cart: the bag already gets as much or more, no code made', {
+      checkoutId, bagPaise: n.bagPaise, floorPaise: offer.floorPaise, offerPaise: offer.offerPaise,
+    });
+    return stop(offer.reason || 'public-offer-better');
+  }
+
+  /*
+   * The service-wide gate (DRY_RUN, SEND_ALLOWLIST), asked here rather than
+   * discovered from the send's own reply. The reply comes back AFTER the
+   * Shopify code exists, so a gated run would leave an orphan single-use code.
+   */
+  const gated = deps.clients.whatsapp.sendSkipReason?.(phone) || null;
+  if (gated) return stop(`send-${gated}`);
+
+  /*
+   * THE CODE AND ITS CLOSING TIME ARE MADE TOGETHER, ONCE. The time is part
+   * of what cartRunOnce remembers, so a redelivery reads back the same end
+   * date the Shopify code really has and can never tell the customer another.
+   */
+  const made = await cartRunOnce(checkoutId, 'code', async () => {
+    const endsAt = addHours(now, r().codeValidHours);
+    const c = await createUniqueCode(deps, n, offer, endsAt, now);
+    return { ...c, codeEndsAt: endsAt.toISOString() };
+  });
+  await patchRec(checkoutId, {
+    bag: n.bagPaise,
+    floor: offer.floorPaise,
+    offerPaise: offer.offerPaise,
+    code: made.code,
+    discountId: made.discountId,
+    codeEndsAt: made.codeEndsAt,
+  });
+  await setCartCodeMap(made.code, checkoutId);
+
+  const rec = await getRec(checkoutId);
+  const out = await sendStage(deps, checkoutId, 3, ready, rec);
+  return out?.sent ? { sent: true, code: made.code } : out;
 }
 
 /**
@@ -662,7 +858,13 @@ export async function onWindowOpen(phone, deps) {
    * received. Refusing on firstSentAt alone would park a cart and then refuse
    * to deliver the very thing it was parked for.
    */
-  if (rec.firstSentAt && !rec.deliveryFailed) return drop('already-sent');
+  /*
+   * WHICH MESSAGE. The park belongs to whichever stage Meta last refused, so
+   * that is the one delivered now: a reminder if a reminder was refused, the
+   * code if the code was.
+   */
+  const stage = rec.lastStage || 1;
+  if (rec[SENT_FIELD[stage]] && !rec.deliveryFailed) return drop('already-sent');
   if (await isOptedOut(phone)) return drop('opted-out', 'opted-out');
   // Quiet hours. Left parked on purpose: the next inbound inside the window
   // picks it up, and the park expires with the code either way.
@@ -674,7 +876,7 @@ export async function onWindowOpen(phone, deps) {
 
   let res;
   try {
-    res = await sendCart(deps, phone, 'cart_recovery', cartVars(n, rec, now), {
+    res = await sendCart(deps, phone, KEY_OF[stage], stageVars(stage, n, rec, now), {
       orderId: String(checkoutId),
       token: rec.token,
       imageUrl: heroImageUrl(n),
@@ -687,18 +889,18 @@ export async function onWindowOpen(phone, deps) {
 
   await clearParked(phone);
   /*
-   * The outcome is cleared as well as stamped over: `waiting-window` was
-   * written by handleSendFailure to stop the five-minute sweep, and onFinal
-   * refuses to send a reminder for any checkout that carries an outcome.
-   * Leaving it would deliver message 1 and then silently drop the reminder.
+   * This send replaces the one that never arrived, so the stage is stamped as
+   * sent NOW and the failure is cleared. The stamp is also what tells the
+   * later timers this person has not "replied since our last message": their
+   * inbound opened the window a moment before this went out.
+   *
+   * `waiting-window` is cleared for tidiness. It was never terminal, and the
+   * later timers are still armed from when the sequence began.
    */
   await patchRec(checkoutId, {
-    firstSentAt: now.toISOString(),
+    [SENT_FIELD[stage]]: now.toISOString(),
     outcome: null,
     outcomeAt: null,
-    // This send replaces the one that never arrived. Left set, deliveryFailed
-    // would stop onFinal with 'first-message-failed' and drop the reminder for
-    // a message that has now genuinely gone out.
     deliveryFailed: false,
     deliveryError: null,
     lastStatus: null,
@@ -707,24 +909,7 @@ export async function onWindowOpen(phone, deps) {
   await lockPhone(phone, { checkoutId, until: new Date(now.getTime() + r().cooldownDays * 86400 * 1000), now });
   metric('CartSentOnWindowOpen', 1);
 
-  await soft('cartRecordWindowMsg', () => recordCartMessage(checkoutId, res.messageId, { key: 'cart_recovery', template: res.templateName }), { checkoutId });
-  /*
-   * Only if the reminder slot is still ahead of us. The park can be hours old
-   * by the time they write in, and EventBridge accepts an at() in the past and
-   * then never invokes it, so arming a stale one would look scheduled and
-   * silently do nothing.
-   */
-  if (new Date(rec.reminderAt).getTime() > now.getTime()) {
-    await soft('cartArmFinalAfterWindow', () =>
-      scheduleTimer({
-        flow: 'R',
-        orderId: String(checkoutId),
-        step: 'final',
-        at: new Date(rec.reminderAt),
-        groupId: group(phone),
-        now,
-      }), { checkoutId });
-  }
+  await soft('cartRecordWindowMsg', () => recordCartMessage(checkoutId, res.messageId, { key: KEY_OF[stage], template: res.templateName }), { checkoutId });
   log.info('cart: delivered a parked checkout through an open service window', { checkoutId });
   return { sent: true };
 }
@@ -759,7 +944,7 @@ export async function onTap(checkoutId, action, phone, deps) {
   await sess(deps, phone, closed ? 'cart_help_ack_closed' : 'cart_help_ack', vars);
   await patchRec(checkoutId, { helpRequestedAt: now.toISOString() });
   // No reminder after this. A person is taking over.
-  await soft('cartCancelFinal', () => cancelTimer({ flow: 'R', orderId: String(checkoutId), step: 'final' }), { checkoutId });
+  await cancelLater(checkoutId);
   await soft('cartHelpAlert', () =>
     ownerAlert(
       deps,
@@ -795,59 +980,65 @@ export async function onTap(checkoutId, action, phone, deps) {
  * bag is still waiting" and a fresh private code, to someone who had already
  * had both. And the lock that stops a second sequence for 30 days was gone.
  *
- * A reminder that fails is recorded and nothing else. The sequence it belongs
- * to was opened by a message that did arrive, so there is nothing to recover
- * and nothing to give back.
+ * So every message carries its own key, and only the one we are waiting on
+ * is acted upon.
  */
-export async function onCartStatus(cartId, st, now = new Date(), key = 'cart_recovery') {
+export async function onCartStatus(cartId, st, now = new Date(), key = KEY_OF[1]) {
   const status = st?.status;
   const rec = await getRec(cartId);
   if (!rec) return;
+  // 0 is a message from the retired two-message flow: recorded, never acted on.
+  const stage = STAGE_OF[key] || 0;
+  const code = status === 'failed' ? st?.errors?.[0]?.code || null : null;
+  /*
+   * Only a failure of the message we are currently waiting on changes what
+   * happens next. A late failure for a stage that a later one has already
+   * replaced is written down and left alone: acting on it is what once
+   * re-sent message 1 to someone who had already had the whole sequence.
+   */
+  const current = stage > 0 && stage === (rec.lastStage || 1);
   const fields = { lastStatus: status, lastStatusAt: now.toISOString() };
-  if (status === 'failed') {
+  if (status === 'delivered' || status === 'read') fields.deliveredAny = true;
+  if (status === 'failed' && stage) fields[`${stage === 1 ? 'first' : STEP_OF[stage]}Error`] = code;
+  if (status === 'failed' && current) {
     fields.deliveryFailed = true;
-    fields.deliveryError = st?.errors?.[0]?.code || null;
+    fields.deliveryError = code;
   }
-
-  if (status === 'failed' && key === 'cart_final') {
-    await patchRec(cartId, {
-      lastStatus: status,
-      lastStatusAt: fields.lastStatusAt,
-      finalDeliveryFailed: true,
-      finalDeliveryError: fields.deliveryError,
-    });
-    log.warn('cart: the reminder failed, recorded and nothing resent', { cartId, code: fields.deliveryError });
-    metric('CartFinalDeliveryFailed', 1);
-    return;
-  }
-
   await patchRec(cartId, fields);
-  if (status === 'failed' && rec.phone) {
-    log.warn('cart: message 1 was accepted and then failed, releasing the phone lock', { cartId });
-    await releasePhoneLock(rec.phone);
-    metric('CartDeliveryFailed', 1);
+  if (status !== 'failed' || !current || !rec.phone) return;
 
-    /*
-     * THIS is where 131049 actually lands, not in handleSendFailure.
-     *
-     * Meta accepts the send with a 200 and reports the per-user marketing cap
-     * asynchronously, seconds later, on the status webhook. Every 131049 this
-     * store has had arrived this way: firstSentAt set, deliveryError 131049,
-     * and no exception anywhere. Parking only on a thrown error therefore
-     * parked nothing at all.
-     *
-     * The park still ends with the code, so it can never deliver a dead offer.
-     */
-    const code = Number(fields.deliveryError);
-    const endsAt = rec.codeEndsAt ? new Date(rec.codeEndsAt) : null;
-    if (isWindowDeliverable(code) && endsAt && endsAt.getTime() > now.getTime()) {
-      await soft('cartParkOnStatus', () => parkForWindow(rec.phone, cartId, endsAt, now), { cartId });
-      log.warn('cart: Meta refused the template on the status webhook, parked for a service window', {
-        cartId, until: endsAt.toISOString(),
-      });
-      metric('CartParkedForWindow', 1);
-    }
+  log.warn('cart: a message was accepted and then failed', { cartId, stage, code });
+  metric('CartDeliveryFailed', 1);
+
+  /*
+   * THIS is where 131049 actually lands, not in handleSendFailure.
+   *
+   * Meta accepts the send with a 200 and reports the per-user marketing cap
+   * asynchronously, seconds later, on the status webhook. Every 131049 this
+   * store has had arrived this way: the sent stamp set, the error 131049, and
+   * no exception anywhere.
+   *
+   * Parked until the sequence ends, so a reply from the customer delivers
+   * this same message free-form, and never one whose code has closed.
+   */
+  const retryable = isWindowDeliverable(Number(code));
+  const until = sequenceEnd(rec, RULES);
+  if (retryable && until.getTime() > now.getTime()) {
+    await soft('cartParkOnStatus', () => parkForWindow(rec.phone, cartId, until, now), { cartId });
+    log.warn('cart: Meta refused the template on the status webhook, parked for a service window', {
+      cartId, stage, until: until.toISOString(),
+    });
+    metric('CartParkedForWindow', 1);
   }
+
+  /*
+   * THE 30-DAY LOCK GOES BACK ONLY WHEN NOTHING WAS EVER SEEN AND NOTHING IS
+   * LEFT TO TRY. It used to go back on the first refusal, which was right
+   * when one refusal ended the sequence. Now the later messages retry, and
+   * giving the lock back early would let a second cart start a second
+   * sequence for the same person while this one is still running.
+   */
+  if (stage === 3 || !retryable) await releaseIfUnseen(cartId, rec.phone);
 }
 
 /**
@@ -932,7 +1123,9 @@ export async function onCheckoutSeen(payload, deps) {
  */
 const attributionSince = (payload, now) => {
   const at = Date.parse(payload?.created_at || payload?.createdAt || '') || now.getTime();
-  const hours = RULES.cartRecovery.codeValidHours + RULES.cartRecovery.attributionGraceHours + 24;
+  // The whole sequence: three days to the code, the code's own life, the grace, a day of slack.
+  const c = RULES.cartRecovery;
+  const hours = c.thirdAfterHours + c.codeValidHours + c.attributionGraceHours + 24;
   return new Date(at - hours * 3600 * 1000).toISOString();
 };
 
@@ -1014,7 +1207,7 @@ export async function stopPendingForShopper(payload, deps, keys = shopperKeys(pa
     // `waiting-window` is the one outcome that is NOT terminal: onWindowOpen
     // still delivers from it the moment the customer writes in.
     if (rec.outcome && rec.outcome !== 'waiting-window') continue;
-    if (rec.finalSentAt) continue; // both messages have gone, nothing is pending
+    if (rec.thirdSentAt || rec.finalSentAt) continue; // both messages have gone, nothing is pending
     /*
      * The code has closed, so every send path already refuses this row on its
      * own. Relabelling it would only tell the digest a different story about a
@@ -1031,7 +1224,7 @@ export async function stopPendingForShopper(payload, deps, keys = shopperKeys(pa
       outcomeAt: now.toISOString(),
       stoppedByOrder: String(payload?.id ?? ''),
     });
-    await soft('cartCancelFinalOnOrdered', () => cancelTimer({ flow: 'R', orderId: String(id), step: 'final' }), { checkoutId: id });
+    await cancelLater(id);
     // The park is what onWindowOpen reads first, so clearing it is the stop.
     if (rec.phone) await soft('cartClearParkOnOrdered', () => clearParked(rec.phone), { checkoutId: id });
     stopped.push(id);
@@ -1065,37 +1258,58 @@ async function attributeToRecovery(payload, deps, mine = null) {
    * tagged and the gift that message promised was never flagged to whoever
    * packs the parcel. Only the shipping phone linked the two.
    */
-  const phone = verifiedPhoneFromNoteAttributes(payload?.note_attributes);
-  const lock = phone ? await getPhoneLock(phone) : null;
-  let rec = lock?.checkoutId ? await getRec(lock.checkoutId) : null;
-  if (!rec?.firstSentAt) {
+  /*
+   * THE CODE ITSELF, before either of those, when the order carries one.
+   * A private code is minted for exactly one cart, so an order that used it
+   * names its cart outright, whatever phone, email or customer record the
+   * checkout happened to attach. It needs no inference at all.
+   */
+  const codes = (payload.discount_codes || []).map((d) => String(d?.code || '').toUpperCase()).filter(Boolean);
+  let rec = null;
+  for (const c of codes) {
+    const map = await soft('cartCodeLookup', () => getCartCodeMap(c), {});
+    rec = map?.checkoutId ? await getRec(map.checkoutId) : null;
+    if (rec) break;
+  }
+  if (!rec) {
+    const phone = verifiedPhoneFromNoteAttributes(payload?.note_attributes);
+    const lock = phone ? await getPhoneLock(phone) : null;
+    rec = lock?.checkoutId ? await getRec(lock.checkoutId) : null;
+  }
+  if (!anySent(rec)) {
     const candidates = (mine || (await allRecs(attributionSince(payload, nowOf(deps)))).filter((row) => sameShopper(shopperKeys(payload), shopperKeys(row))))
-      .filter((row) => row.firstSentAt)
-      .sort((x, y) => new Date(y.firstSentAt).getTime() - new Date(x.firstSentAt).getTime());
+      .filter(anySent)
+      .sort((x, y) => lastSentMs(y) - lastSentMs(x));
     [rec] = candidates;
   }
-  if (!rec?.firstSentAt) return;
+  if (!anySent(rec)) return;
   const checkoutId = rec.checkoutId;
   if (rec.orderId) return; // already attributed
 
+  /*
+   * From our first accepted message to the end of the sequence plus the
+   * grace. Before the third message there is no code yet, so the end is when
+   * the code it would have made would have closed.
+   */
   const placedAt = new Date(payload.created_at || now);
-  const endsAt = new Date(rec.codeEndsAt);
-  const graceEnd = new Date(endsAt.getTime() + r().attributionGraceHours * 3600 * 1000);
-  if (placedAt.getTime() < new Date(rec.firstSentAt).getTime() || placedAt.getTime() > graceEnd.getTime()) return;
+  const startMs = Math.min(...[rec.firstSentAt, rec.secondSentAt, rec.thirdSentAt].filter(Boolean).map((t) => new Date(t).getTime()));
+  const graceEnd = new Date(sequenceEnd(rec, RULES).getTime() + r().attributionGraceHours * 3600 * 1000);
+  if (placedAt.getTime() < startMs || placedAt.getTime() > graceEnd.getTime()) return;
 
-  const codes = (payload.discount_codes || []).map((d) => String(d?.code || '').toUpperCase());
   const codeUsed = Boolean(rec.code && codes.includes(String(rec.code).toUpperCase()));
   const orderId = String(payload.id);
-  const beforeEnd = placedAt.getTime() <= endsAt.getTime();
+  // Only the third message promises anything, so only an order placed while
+  // its code was open is owed the gift or can have "missed" the code.
+  const beforeEnd = Boolean(rec.code && rec.codeEndsAt) && placedAt.getTime() <= new Date(rec.codeEndsAt).getTime();
 
   await setOutcome(checkoutId, 'recovered', { orderId, codeUsed, recoveredAt: placedAt.toISOString() });
   await patchRec(checkoutId, { orderId, codeUsed });
   metric('CartRecovered', 1, { code: codeUsed ? 'used' : 'unused' });
-  await soft('cartCancelFinalOnOrder', () => cancelTimer({ flow: 'R', orderId: String(checkoutId), step: 'final' }), { checkoutId });
+  await cancelLater(checkoutId);
 
   const tags = [r().recoveredTag];
-  // The gift was promised in the message, so it is owed whenever they came back
-  // inside the code's own life, with or without the code applied.
+  // The gift is promised in the message that carries the code, so it is owed
+  // whenever they came back inside the code's own life, applied or not.
   if (beforeEnd) tags.push(r().giftTag);
   await soft('cartTags', () => deps.clients.shopify.tagsAdd(`gid://shopify/Order/${orderId}`, tags), { orderId });
 

@@ -232,11 +232,29 @@ export const RULES = {
    */
   cartRecovery: {
     firstAfterMin: 20,
+    /*
+     * THREE MESSAGES, AND THE CODE ONLY IN THE LAST (owner, 2026-11-14).
+     *
+     *   firstAfterMin       a plain reminder, no code
+     *   + secondAfterHours  a second plain reminder, which invites a reply
+     *   + thirdAfterHours   the private code, valid codeValidHours
+     *
+     * It used to be the code at 20 minutes and a nudge before it closed. The
+     * first 27 sends say why that changed: Meta refused 11 of them outright
+     * (131049, its per-person marketing limit), so 4 in 10 shoppers never saw
+     * the offer at all, and each of them got exactly one attempt. Three
+     * attempts a day or more apart are three chances to land, and a shopper
+     * who is never shown a code in the first message has no reason to abandon
+     * a bag to collect one.
+     *
+     * Both later times are measured from the moment the sequence started, so
+     * they fall at the same time of day and stay inside sendWindow.
+     */
+    secondAfterHours: 24,
+    thirdAfterHours: 72,
     maxCheckoutAgeHours: 12,
     sendWindow: { start: '09:30', end: '22:30' },
     codeValidHours: 24,
-    finalBeforeEndMin: 120,
-    finalMinRemainingMin: 30,
     cooldownDays: 30,
     percentOff: 10,
     /*

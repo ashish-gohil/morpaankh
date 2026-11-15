@@ -11,7 +11,7 @@ import { toPaise } from '../lib/money.mjs';
 import { verifiedPhoneFromCustomAttributes, VERIFIED_KEY } from '../lib/phone.mjs';
 import { liveLineItems, attrMap } from './order.mjs';
 import { afterStart } from './eligibility.mjs';
-import { istParts, fromISTWall, addHours, addMinutes, withinWindow, nextWindowTime, formatISTDate } from '../lib/time.mjs';
+import { istParts, fromISTWall, addHours, withinWindow, nextWindowTime, formatISTDate } from '../lib/time.mjs';
 import { MODERATION } from '../../messages/labels.mjs';
 
 const HOUR = 60 * 60 * 1000;
@@ -353,26 +353,32 @@ export function cartCode(name, digits, rules, rng = Math.random) {
 }
 
 /**
- * When the code closes and when the reminder goes, computed ONCE when the code
- * is created and stored, so a retry can never move the clock.
+ * When the second and third messages go, measured from the start of the
+ * sequence.
  *
- * A reminder that lands outside the send window moves to the next window start
- * and the code end moves with it, which means the code only ever lives LONGER,
- * never shorter: the customer is never told a closing time that then comes
- * sooner than promised.
+ * The same time of day one and three days on, so a sequence that started
+ * inside the send window stays inside it. The guard is for a rule change that
+ * makes that untrue: a time outside the window moves to the next opening,
+ * never to "now".
  *
- * @param {Date} firstSentAt @param {any} rules
- * @returns {{codeEndsAt: Date, reminderAt: Date}}
+ * @param {Date} seqAt when the first message was attempted
+ * @returns {{secondAt: Date, thirdAt: Date}}
  */
-export function recoveryTimes(firstSentAt, rules) {
+export function sequenceTimes(seqAt, rules) {
   const r = rules.cartRecovery;
-  let codeEndsAt = addHours(firstSentAt, r.codeValidHours);
-  let reminderAt = addMinutes(codeEndsAt, -r.finalBeforeEndMin);
-  if (!withinWindow(reminderAt, r.sendWindow)) {
-    reminderAt = nextWindowTime(reminderAt, r.sendWindow);
-    codeEndsAt = addMinutes(reminderAt, r.finalBeforeEndMin);
-  }
-  return { codeEndsAt, reminderAt };
+  const fit = (at) => (withinWindow(at, r.sendWindow) ? at : nextWindowTime(at, r.sendWindow));
+  return { secondAt: fit(addHours(seqAt, r.secondAfterHours)), thirdAt: fit(addHours(seqAt, r.thirdAfterHours)) };
+}
+
+/**
+ * The last moment an order can belong to this sequence: when its code closes,
+ * or, before there is a code, when the code it would have minted would close.
+ */
+export function sequenceEnd(rec, rules) {
+  const r = rules.cartRecovery;
+  if (rec?.codeEndsAt) return new Date(rec.codeEndsAt);
+  const start = rec?.seqAt || rec?.firstSentAt || rec?.createdAt;
+  return addHours(new Date(start), r.thirdAfterHours + r.codeValidHours);
 }
 
 const istDayStart = (d) => {

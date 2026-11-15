@@ -73,28 +73,35 @@ const tagsAdded = (sh) => sh.calls.filter((c) => c.op === 'tagsAdd').flatMap((c)
 const alerts = (wa) => wa.sent.filter((s) => s.type === 'template' && s.name.startsWith('ops_alert'));
 const timerNames = () => _peekTimers().map((t) => t.name);
 
+const HOUR = 3600 * 1000;
+/** The same deps, some hours on. */
+const later = (deps, hours) => ({ ...deps, now: new Date(NOW.getTime() + hours * HOUR) });
+/**
+ * The whole sequence, through to the third message: a reminder now, a second
+ * a day on, and the private code three days on.
+ */
+async function toOffer(deps) {
+  await R.onFirst(CHECKOUT_ID, deps);
+  await R.onSecond(CHECKOUT_ID, later(deps, 24));
+  return R.onThird(CHECKOUT_ID, later(deps, 72));
+}
+const sentNames = (wa) => wa.sent.map((m) => m.name || m.type);
+
 describe('message 1', () => {
-  it('sends, creates one code, locks the phone and arms the reminder', async () => {
+  it('sends a plain reminder, makes NO code, locks the phone and arms both later messages', async () => {
     const { clients, deps } = setup();
     const out = await R.onFirst(CHECKOUT_ID, deps);
     expect(out.sent).toBe(true);
 
-    expect(templates(clients.whatsapp)).toContain('cart_recovery_v1');
-    const made = discounts(clients.shopify);
-    expect(made).toHaveLength(1);
-    // Beats WELCOME150's Rs 150 on a Rs 1,249 bag, exactly as the fixtures say.
-    expect(made[0].amountInr).toBe(200); // the top tier's ceiling
-    // 0.9 of the bag, and never below minSubtotalFloorInr. It used to be
-    // Rs 1,124 on a Rs 1,249 bag: a code spendable on a basket smaller than
-    // the minimum we are willing to discount at all.
-    expect(made[0].minSubtotalInr).toBe(1439);
-    expect(made[0].title).toBe(`Cart recovery #${CHECKOUT_ID}`);
-    // Never a phone number in a Shopify title: it shows in the admin list.
-    expect(made[0].title).not.toContain('9637');
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    // The code belongs to the third message. Minting one here would leave a
+    // live single-use code behind every reminder that is never acted on.
+    expect(discounts(clients.shopify)).toHaveLength(0);
 
     const rec = await getRec(CHECKOUT_ID);
     expect(rec.firstSentAt).toBeTruthy();
-    expect(rec.code).toMatch(/^MORPAANKHBHARTI[2-9]{2}$/);
+    expect(rec.code).toBeUndefined();
+    expect(rec.codeEndsAt).toBeUndefined();
     // A successful send is NOT an outcome: the sequence is still running.
     expect(rec.outcome).toBeUndefined();
 
@@ -102,13 +109,34 @@ describe('message 1', () => {
     expect(lock.checkoutId).toBe(CHECKOUT_ID);
     expect(new Date(lock.lockUntil).getTime() - NOW.getTime()).toBe(RULES.cartRecovery.cooldownDays * 86400 * 1000);
 
-    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-final`);
+    expect(timerNames()).toEqual(expect.arrayContaining([`R-${CHECKOUT_ID}-second`, `R-${CHECKOUT_ID}-third`]));
     expect(await getCartLinkMap(rec.token)).toMatchObject({ checkoutId: CHECKOUT_ID });
+  });
+
+  it('the reminder names no code, no saving and no deadline', async () => {
+    // Everything the template is handed. A reminder that hints at an offer it
+    // does not carry is a claim we cannot honour.
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    const sent = JSON.stringify(clients.whatsapp.sent[0].components);
+    expect(sent).not.toMatch(/MORPAANKH[A-Z]+\d/);
+    expect(sent).not.toContain('₹');
+    expect(sent).toContain('Bharti');
+  });
+
+  it('arms the later messages a day and three days on, at the same time of day', async () => {
+    const { deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    const at = Object.fromEntries(_peekTimers().map((t) => [t.name, t.at.getTime() - NOW.getTime()]));
+    expect(at[`R-${CHECKOUT_ID}-second`]).toBe(24 * HOUR);
+    expect(at[`R-${CHECKOUT_ID}-third`]).toBe(72 * HOUR);
+    // Serialised per phone, like everything else this flow does to one person.
+    expect(_peekTimers().every((t) => t.groupId === `phone:${PHONE}`)).toBe(true);
   });
 
   it('the Shopify code cannot stack, is single use, and ends when we said it would', async () => {
     const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
     const args = discounts(clients.shopify)[0];
     expect(args.endsAt).toBe(rec.codeEndsAt);
@@ -136,7 +164,7 @@ describe('message 1', () => {
     expect(discounts(clients.shopify)).toHaveLength(0);
     expect(templates(clients.whatsapp)).toHaveLength(0);
     expect(await getPhoneLock(PHONE)).toBe(null);
-    expect(timerNames()).not.toContain(`R-${CHECKOUT_ID}-final`);
+    expect(timerNames()).toHaveLength(0);
   });
 
   it('writes nothing at all when the flow is off, so the next sweep retries', async () => {
@@ -154,13 +182,13 @@ describe('message 1', () => {
     expect(templates(clients.whatsapp)).toHaveLength(0);
   });
 
-  it('an SQS redelivery sends once and creates one code', async () => {
+  it('an SQS redelivery sends once', async () => {
     const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
     await R.onFirst(CHECKOUT_ID, deps);
     await R.onFirst(CHECKOUT_ID, deps);
-    expect(templates(clients.whatsapp).filter((n) => n === 'cart_recovery_v1')).toHaveLength(1);
-    expect(discounts(clients.shopify)).toHaveLength(1);
+    expect(templates(clients.whatsapp).filter((n) => n === 'cart_reminder_v1')).toHaveLength(1);
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('a second checkout from the same phone is refused for 30 days', async () => {
@@ -170,7 +198,7 @@ describe('message 1', () => {
     clients.shopify.seedCheckout(second);
     await R.onFirst('999', deps);
     expect(await getRec('999')).toMatchObject({ outcome: 'cooldown' });
-    expect(templates(clients.whatsapp).filter((n) => n === 'cart_recovery_v1')).toHaveLength(1);
+    expect(templates(clients.whatsapp).filter((n) => n === 'cart_reminder_v1')).toHaveLength(1);
   });
 
   it('honours an EXPIRED lock even though DynamoDB has not deleted the row', async () => {
@@ -180,7 +208,7 @@ describe('message 1', () => {
     await lockPhone(PHONE, { checkoutId: 'old', until: new Date(NOW.getTime() - 1000), now: new Date(NOW.getTime() - 40 * 86400 * 1000) });
     expect(await getPhoneLock(PHONE)).toBeTruthy();
     await R.onFirst(CHECKOUT_ID, deps);
-    expect(templates(clients.whatsapp)).toContain('cart_recovery_v1');
+    expect(templates(clients.whatsapp)).toContain('cart_reminder_v1');
     expect((await getPhoneLock(PHONE)).checkoutId).toBe(CHECKOUT_ID);
   });
 
@@ -202,7 +230,7 @@ describe('message 1', () => {
     const { clients, deps } = setup({ shopify: { failPublicCodes: 'Access denied for discountNodes field' } });
     await R.onFirst(CHECKOUT_ID, deps);
     expect(await getRec(CHECKOUT_ID)).toMatchObject({ outcome: 'no-public-codes' });
-    expect(templates(clients.whatsapp).filter((n) => n === 'cart_recovery_v1')).toHaveLength(0);
+    expect(templates(clients.whatsapp).filter((n) => n.startsWith('cart_'))).toHaveLength(0);
     expect(discounts(clients.shopify)).toHaveLength(0);
     expect(await getPhoneLock(PHONE)).toBe(null);
     expect(alerts(clients.whatsapp).length).toBeGreaterThan(0);
@@ -276,7 +304,7 @@ describe('message 1', () => {
   it('retries past a code collision and widens to three digits', async () => {
     // Six two-digit attempts collide, so the seventh must be a three-digit one.
     const { clients, deps } = setup({ shopify: { takenCodes: Array(6).fill(true) } });
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const tried = discounts(clients.shopify).map((a) => a.code);
     expect(tried).toHaveLength(7);
     expect(tried.slice(0, 6).every((c) => /^MORPAANKHBHARTI[2-9]{2}$/.test(c))).toBe(true);
@@ -285,12 +313,12 @@ describe('message 1', () => {
     expect(templates(clients.whatsapp)).toContain('cart_recovery_v1');
   });
 
-  it('uses the plain template when the bag has no photo', async () => {
+  it('uses the plain template when the bag has no photo, at every stage', async () => {
     const cart = checkout();
     cart.lineItems.nodes[0].image = null;
     const { clients, deps } = setup({ cart });
-    await R.onFirst(CHECKOUT_ID, deps);
-    expect(templates(clients.whatsapp)).toContain('cart_recovery_plain_v1');
+    await toOffer(deps);
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_plain_v1', 'cart_reminder_two_plain_v1', 'cart_recovery_plain_v1']);
   });
 });
 
@@ -319,32 +347,70 @@ describe('shadow mode', () => {
     config.cartRecoveryAllowlist = [PHONE];
     const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    expect(templates(clients.whatsapp)).toContain('cart_recovery_v1');
+    expect(templates(clients.whatsapp)).toContain('cart_reminder_v1');
   });
 });
 
-describe('a send that Meta refuses never takes the phone lock', () => {
-  for (const [label, waCode, outcome] of [
-    ['131026, this number cannot receive WhatsApp', 131026, 'meta-131026'],
-    ['131049, the per-user marketing cap', 131049, 'waiting-window'],
-    ['132001, the template is not usable', 132001, 'template-unusable'],
-  ]) {
-    it(label, async () => {
-      const { clients, deps } = setup({ whatsapp: { failTemplateWith: waCode } });
-      await R.onFirst(CHECKOUT_ID, deps);
-      const rec = await getRec(CHECKOUT_ID);
-      expect(rec.outcome).toBe(outcome);
-      expect(rec.firstSentAt).toBeUndefined();
-      expect(await getPhoneLock(PHONE)).toBe(null);
-      // And no reminder. The guard that catches it is "no firstSentAt", which
-      // sits above the outcome check, so assert the OUTCOME here and the fact
-      // that nothing was sent, rather than which guard happened to fire.
-      const final = await R.onFinal(CHECKOUT_ID, deps);
-      expect(final.sent).toBeUndefined();
-      expect(final.skipped).toBeTruthy();
-      expect(templates(clients.whatsapp)).not.toContain('cart_final_v1');
-    });
-  }
+describe('a first message Meta refuses', () => {
+  it('131026, this number cannot receive WhatsApp: over, and no lock', async () => {
+    const { clients, deps } = setup({ whatsapp: { failTemplateWith: 131026 } });
+    await R.onFirst(CHECKOUT_ID, deps);
+    const rec = await getRec(CHECKOUT_ID);
+    expect(rec.outcome).toBe('meta-131026');
+    expect(rec.firstSentAt).toBeUndefined();
+    expect(await getPhoneLock(PHONE)).toBe(null);
+    // The later timers were armed before the send, so they fire. They must
+    // find the outcome and send nothing.
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'outcome-meta-131026' });
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'outcome-meta-131026' });
+    expect(clients.whatsapp.sent.filter((m) => m.type !== 'template' || m.name.startsWith('cart_'))).toHaveLength(0);
+  });
+
+  it('132001, the template is not usable: over, and the owner is told', async () => {
+    const { clients, deps } = setup({ whatsapp: { failTemplateWith: 132001 } });
+    await R.onFirst(CHECKOUT_ID, deps);
+    expect((await getRec(CHECKOUT_ID)).outcome).toBe('template-unusable');
+    expect(await getPhoneLock(PHONE)).toBe(null);
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'outcome-template-unusable' });
+  });
+
+  /*
+   * THE ONE THAT CHANGED. 131049 is Meta's per-person marketing limit, it is
+   * not about us, and it refused 11 of this flow's first 27 sends. It used to
+   * end the sequence. Now the next two messages still try, a day and three
+   * days on, which is the spacing Meta asks for.
+   */
+  it('131049, the per-person marketing limit: parked, the phone held, and the later messages still try', async () => {
+    const { clients, deps } = setup({ whatsapp: { failTemplateWith: 131049 } });
+    await R.onFirst(CHECKOUT_ID, deps);
+    const rec = await getRec(CHECKOUT_ID);
+    expect(rec.outcome).toBe('waiting-window');
+    expect(rec.firstSentAt).toBeUndefined();
+    expect(rec).toMatchObject({ deliveryFailed: true, deliveryError: 131049 });
+    expect((await getParked(PHONE)).checkoutId).toBe(CHECKOUT_ID);
+    // Held, so a second cart cannot start a second sequence alongside this one.
+    expect((await getPhoneLock(PHONE)).checkoutId).toBe(CHECKOUT_ID);
+
+    // A day on, Meta lets it through.
+    clients.whatsapp.sendTemplate = async (a) => {
+      clients.whatsapp.sent.push({ type: 'template', ...a });
+      return { messageId: 'wamid-second' };
+    };
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ sent: true });
+    expect(templates(clients.whatsapp)).toContain('cart_reminder_two_v1');
+    expect((await getRec(CHECKOUT_ID)).secondSentAt).toBeTruthy();
+  });
+
+  it('refused all three times: nothing was seen, so the 30-day lock goes back', async () => {
+    const { deps } = setup({ whatsapp: { failTemplateWith: 131049 } });
+    await toOffer(deps);
+    expect(await getPhoneLock(PHONE)).toBe(null);
+    // One code was made for the third attempt and it is parked with the cart,
+    // so a reply inside its life can still deliver it.
+    const rec = await getRec(CHECKOUT_ID);
+    expect(rec.code).toBeTruthy();
+    expect((await getParked(PHONE)).until).toBe(rec.codeEndsAt);
+  });
 
   it('lets a genuinely transient failure throw, so SQS redelivers it', async () => {
     const { deps } = setup({ whatsapp: { failTemplateWith: 500 } });
@@ -353,135 +419,271 @@ describe('a send that Meta refuses never takes the phone lock', () => {
   });
 });
 
-describe('the reminder', () => {
-  const sendFirst = async (over) => {
+describe('the second message, a day on', () => {
+  const started = async (over) => {
     const s = setup(over);
     await R.onFirst(CHECKOUT_ID, s.deps);
     return s;
   };
-  // Two hours before the code closes: 22 hours after message 1.
-  const atReminder = (rec) => new Date(new Date(rec.reminderAt).getTime());
 
-  it('sends when nothing has changed', async () => {
-    const { clients, deps } = await sendFirst();
+  it('is a second plain reminder: no code, no saving', async () => {
+    const { clients, deps } = await started();
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ sent: true });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
     const rec = await getRec(CHECKOUT_ID);
-    const out = await R.onFinal(CHECKOUT_ID, { ...deps, now: atReminder(rec) });
-    expect(out.sent).toBe(true);
-    expect(templates(clients.whatsapp)).toContain('cart_final_v1');
-    expect((await getRec(CHECKOUT_ID)).finalSentAt).toBeTruthy();
+    expect(rec.secondSentAt).toBeTruthy();
+    expect(rec.code).toBeUndefined();
   });
 
   it('never sends twice', async () => {
-    const { clients, deps } = await sendFirst();
-    const rec = await getRec(CHECKOUT_ID);
-    await R.onFinal(CHECKOUT_ID, { ...deps, now: atReminder(rec) });
-    await R.onFinal(CHECKOUT_ID, { ...deps, now: atReminder(rec) });
-    expect(templates(clients.whatsapp).filter((n) => n === 'cart_final_v1')).toHaveLength(1);
+    const { clients, deps } = await started();
+    await R.onSecond(CHECKOUT_ID, later(deps, 24));
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'already-sent' });
+    expect(templates(clients.whatsapp).filter((n) => n === 'cart_reminder_two_v1')).toHaveLength(1);
   });
 
-  it('stops when the code has been used by anyone', async () => {
-    const { clients, deps } = await sendFirst();
-    const rec = await getRec(CHECKOUT_ID);
-    clients.shopify.calls.length = 0;
-    const withUsage = makeFakeClients({ shopify: { discountUsage: { [rec.discountId]: 1 } } });
-    withUsage.shopify.seedCheckout(checkout());
-    const out = await R.onFinal(CHECKOUT_ID, { clients: withUsage, now: atReminder(rec) });
-    expect(out).toMatchObject({ skipped: 'code-used' });
-  });
-
-  it('stops when they have written to us since', async () => {
-    const { deps } = await sendFirst();
-    const rec = await getRec(CHECKOUT_ID);
-    await touchInbound(PHONE, new Date(new Date(rec.firstSentAt).getTime() + 60000));
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: atReminder(rec) })).toMatchObject({ skipped: 'they-replied' });
-  });
-
-  it('stops after STOP, after Talk to us, and after a delivery failure', async () => {
-    const a = await sendFirst();
-    let rec = await getRec(CHECKOUT_ID);
+  it('does not go to anyone who has opted out', async () => {
+    const { clients, deps } = await started();
     await setOptOut(PHONE, true);
-    expect(await R.onFinal(CHECKOUT_ID, { ...a.deps, now: atReminder(rec) })).toMatchObject({ skipped: 'opted-out' });
-
-    _resetMemory();
-    const b = await sendFirst();
-    rec = await getRec(CHECKOUT_ID);
-    await R.onTap(CHECKOUT_ID, 'help', PHONE, b.deps);
-    expect(await R.onFinal(CHECKOUT_ID, { ...b.deps, now: atReminder(rec) })).toMatchObject({ skipped: 'asked-for-a-person' });
-
-    _resetMemory();
-    const c = await sendFirst();
-    rec = await getRec(CHECKOUT_ID);
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131026 }] }, NOW);
-    expect(await R.onFinal(CHECKOUT_ID, { ...c.deps, now: atReminder(rec) })).toMatchObject({ skipped: 'first-message-failed' });
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'opted-out' });
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'opted-out' });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
-  it('stops when the checkout has been completed', async () => {
-    const { clients, deps } = await sendFirst();
-    const rec = await getRec(CHECKOUT_ID);
-    clients.shopify.seedCheckout(checkout({ completedAt: '2026-10-12T08:00:00Z' }));
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: atReminder(rec) })).toMatchObject({ skipped: 'completed' });
+  it('stops when they have written to us since our last message', async () => {
+    const { deps } = await started();
+    await touchInbound(PHONE, new Date(NOW.getTime() + 2 * HOUR));
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'they-replied' });
   });
 
-  it('stops outside the window and stops when there is no time left to act', async () => {
-    const { deps } = await sendFirst();
-    const rec = await getRec(CHECKOUT_ID);
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: fromISTWall(2026, 9, 13, 23, 30) })).toMatchObject({ skipped: 'outside-window' });
-    const nearEnd = new Date(new Date(rec.codeEndsAt).getTime() - 10 * 60000);
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: nearEnd })).toMatchObject({ skipped: 'too-close-to-the-end' });
+  it('stops after Talk to us, and for a number that cannot receive WhatsApp', async () => {
+    const a = await started();
+    await R.onTap(CHECKOUT_ID, 'help', PHONE, a.deps);
+    expect(await R.onSecond(CHECKOUT_ID, later(a.deps, 24))).toMatchObject({ skipped: 'asked-for-a-person' });
+
+    _resetMemory(); _resetTimers();
+    const b = await started();
+    await setUndeliverable(PHONE);
+    expect(await R.onSecond(CHECKOUT_ID, later(b.deps, 24))).toMatchObject({ skipped: 'undeliverable' });
+  });
+
+  it('stops when the checkout has been completed, or has gone', async () => {
+    const a = await started();
+    a.clients.shopify.seedCheckout(checkout({ completedAt: '2026-10-12T08:00:00Z' }));
+    expect(await R.onSecond(CHECKOUT_ID, later(a.deps, 24))).toMatchObject({ skipped: 'completed' });
   });
 
   it('stops when the flow has been switched off since', async () => {
-    const { deps } = await sendFirst();
-    const rec = await getRec(CHECKOUT_ID);
+    const { deps } = await started();
     config.flows.R = { enabled: false, startAt: '2026-10-01T00:00:00Z' };
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: atReminder(rec) })).toMatchObject({ skipped: 'flow-r-off' });
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'flow-r-off' });
   });
 
-  it('is armed for the stored reminder time, on the per-phone FIFO group', async () => {
-    await sendFirst();
+  it('does nothing, and writes nothing, for a cart it has no record of', async () => {
+    const { deps } = setup();
+    expect(await R.onSecond('404404', later(deps, 24))).toEqual({ skipped: 'no-record' });
+    // Writing the reason down would have invented a cart row.
+    expect(await getRec('404404')).toBe(null);
+  });
+
+  it('a timer that fires outside the send window is moved to the next opening, not dropped', async () => {
+    const { clients, deps } = await started();
+    const night = fromISTWall(2026, 9, 13, 23, 30);
+    const out = await R.onSecond(CHECKOUT_ID, { ...deps, now: night });
+    expect(out.deferred).toBeTruthy();
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    const t = _peekTimers().find((x) => x.name === `R-${CHECKOUT_ID}-second`);
+    expect(t.at.getTime()).toBe(fromISTWall(2026, 9, 14, 9, 30).getTime());
+  });
+
+  it('still goes when the FIRST message was refused by Meta on the status webhook', async () => {
+    // The old reminder was skipped whenever message 1 had failed, so a shopper
+    // Meta refused once was never tried again.
+    const { clients, deps } = await started();
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_reminder');
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ sent: true });
+    expect(templates(clients.whatsapp)).toContain('cart_reminder_two_v1');
+  });
+
+  it('a second template that is not approved yet does not cost them the third', async () => {
+    const { clients, deps } = await started();
+    const real = clients.whatsapp.sendTemplate;
+    clients.whatsapp.sendTemplate = async (a) => {
+      if (a.name.startsWith('cart_reminder_two')) {
+        const e = new Error('template not approved');
+        e.waCode = 132001;
+        throw e;
+      }
+      return real(a);
+    };
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'template-unusable' });
+    expect((await getRec(CHECKOUT_ID)).outcome).toBeUndefined();
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ sent: true });
+  });
+});
+
+describe('the third message, three days on: the private code', () => {
+  it('is the first and only place a code is made', async () => {
+    const { clients, deps } = setup();
+    const out = await toOffer(deps);
+    expect(out.sent).toBe(true);
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1', 'cart_recovery_v1']);
+
+    const made = discounts(clients.shopify);
+    expect(made).toHaveLength(1);
+    // Beats WELCOME150's Rs 150 on this bag, exactly as the fixtures say.
+    expect(made[0].amountInr).toBe(200);
+    // 0.9 of the bag, and never below minSubtotalFloorInr.
+    expect(made[0].minSubtotalInr).toBe(1439);
+    expect(made[0].title).toBe(`Cart recovery #${CHECKOUT_ID}`);
+    // Never a phone number in a Shopify title: it shows in the admin list.
+    expect(made[0].title).not.toContain('9637');
+
     const rec = await getRec(CHECKOUT_ID);
-    const timer = _peekTimers().find((t) => t.name === `R-${CHECKOUT_ID}-final`);
-    /*
-     * scheduleTimer FLOORS anything already past at the caller's clock + 60s,
-     * on purpose: a timer armed for a moment that has gone would never fire at
-     * all. That floor used to read the WALL clock, which made this assertion
-     * depend on the hour the suite ran (it only passed before 10:00 IST, and
-     * the earlier workaround here was to assert the rule rather than the
-     * minute). Now that the floor measures against `deps.now`, this fixture's
-     * reminderAt is comfortably ahead of NOW and the exact minute is stable.
-     */
-    const stored = Date.parse(rec.reminderAt);
-    const floored = stored <= NOW.getTime() + 60 * 1000;
-    if (floored) expect(timer.at.getTime()).toBeGreaterThan(NOW.getTime());
-    else expect(timer.at.toISOString()).toBe(rec.reminderAt);
-    expect(timer.groupId).toBe(`phone:${PHONE}`);
+    expect(rec.code).toMatch(/^MORPAANKHBHARTI[2-9]{2}$/);
+    expect(rec.thirdSentAt).toBeTruthy();
+    expect(rec.outcome).toBeUndefined();
+  });
+
+  it('the code really expires, 24 hours after it was made, and the message says the same time', async () => {
+    const { clients, deps } = setup();
+    await toOffer(deps);
+    const rec = await getRec(CHECKOUT_ID);
+    const made = discounts(clients.shopify)[0];
+    const madeAt = NOW.getTime() + 72 * HOUR;
+    expect(new Date(rec.codeEndsAt).getTime() - madeAt).toBe(RULES.cartRecovery.codeValidHours * HOUR);
+    // Between 24 and 48 hours, as the brief asks, and the SAME instant on the
+    // Shopify code as on our own row: that is what "a real expiry" means.
+    expect(RULES.cartRecovery.codeValidHours).toBeGreaterThanOrEqual(24);
+    expect(RULES.cartRecovery.codeValidHours).toBeLessThanOrEqual(48);
+    expect(made.endsAt).toBe(rec.codeEndsAt);
+  });
+
+  it('a redelivery makes one code and tells the customer one closing time', async () => {
+    const { clients, deps } = setup();
+    await toOffer(deps);
+    const first = await getRec(CHECKOUT_ID);
+    // The same record again, an hour late.
+    await R.onThird(CHECKOUT_ID, later(deps, 73));
+    expect(discounts(clients.shopify)).toHaveLength(1);
+    expect(templates(clients.whatsapp).filter((n) => n === 'cart_recovery_v1')).toHaveLength(1);
+    expect((await getRec(CHECKOUT_ID)).codeEndsAt).toBe(first.codeEndsAt);
+  });
+
+  it('keeps one closing time even when the send fails after the code was made', async () => {
+    // The code exists, the send throws, SQS redelivers a minute later. The
+    // closing time must still be the one the Shopify code actually has.
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    const real = clients.whatsapp.sendTemplate;
+    clients.whatsapp.sendTemplate = async () => { const e = new Error('boom'); e.status = 500; throw e; };
+    await expect(R.onThird(CHECKOUT_ID, later(deps, 72))).rejects.toThrow();
+    clients.whatsapp.sendTemplate = real;
+    await R.onThird(CHECKOUT_ID, { ...deps, now: new Date(NOW.getTime() + 72 * HOUR + 60000) });
+    const rec = await getRec(CHECKOUT_ID);
+    expect(discounts(clients.shopify)).toHaveLength(1);
+    expect(rec.codeEndsAt).toBe(discounts(clients.shopify)[0].endsAt);
+    expect(new Date(rec.codeEndsAt).getTime()).toBe(NOW.getTime() + (72 + RULES.cartRecovery.codeValidHours) * HOUR);
+  });
+
+  it('works the offer out against the public codes as they stand on the day', async () => {
+    // Nothing better was public when the sequence began. By day three a
+    // bigger public code is live, so the private one would be the worse deal.
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    clients.shopify.publicCodeDiscounts = async () => [
+      { code: 'FESTIVE', title: 'FESTIVE', type: 'amount', amountPaise: 40000, minSubtotalPaise: 0 },
+    ];
+    const out = await R.onThird(CHECKOUT_ID, later(deps, 72));
+    expect(out.skipped).toBeTruthy();
+    expect(discounts(clients.shopify)).toHaveLength(0);
+    expect(templates(clients.whatsapp)).not.toContain('cart_recovery_v1');
+  });
+
+  it('refuses to offer blind when the live codes cannot be read', async () => {
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    clients.shopify.publicCodeDiscounts = async () => { throw new Error('Access denied for discountNodes field'); };
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'no-public-codes' });
+    expect(discounts(clients.shopify)).toHaveLength(0);
+    expect(alerts(clients.whatsapp).length).toBeGreaterThan(0);
+  });
+
+  it('a gated send makes no code', async () => {
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    clients.whatsapp.sendSkipReason = () => 'dry_run';
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'send-dry_run' });
+    expect(discounts(clients.shopify)).toHaveLength(0);
+  });
+
+  it('is not sent once they have ordered, and no code is made for them', async () => {
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    clients.shopify.seed({
+      id: 'gid://shopify/Order/555',
+      name: '#555',
+      createdAt: '2026-10-13T06:00:00Z',
+      customer: { id: 'gid://shopify/Customer/25164544835956' },
+    });
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'ordered' });
+    expect(discounts(clients.shopify)).toHaveLength(0);
+  });
+
+  it('is not sent to someone who has written to us since the last message, and no code is made', async () => {
+    // A person is already talking to them. A templated offer landing on top
+    // of that conversation is the kind of thing that gets a number blocked.
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    await R.onSecond(CHECKOUT_ID, later(deps, 24));
+    await touchInbound(PHONE, new Date(NOW.getTime() + 30 * HOUR));
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'they-replied' });
+    expect(discounts(clients.shopify)).toHaveLength(0);
+    expect(templates(clients.whatsapp)).not.toContain('cart_recovery_v1');
+  });
+
+  it('records which code belongs to which cart', async () => {
+    const { deps } = setup();
+    await toOffer(deps);
+    const rec = await getRec(CHECKOUT_ID);
+    expect(await table.get(`CARTCODE#${rec.code}`, 'MAP')).toMatchObject({ checkoutId: CHECKOUT_ID });
   });
 });
 
 describe('Talk to us', () => {
-  it('replies, stops the reminder and names the bag to the owner', async () => {
+  it('replies, calls off both later messages and names the bag to the owner', async () => {
     const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
     await R.onTap(CHECKOUT_ID, 'help', PHONE, deps);
     const texts = clients.whatsapp.sent.filter((s) => s.type === 'text').map((s) => s.body);
     expect(texts.some((t) => /Someone from our team will message you here shortly/.test(t))).toBe(true);
-    expect(texts.some((t) => /is open until/.test(t))).toBe(true);
+    // There is no code yet, so the reply must not mention one.
+    expect(texts.some((t) => /is open until/.test(t))).toBe(false);
     expect((await getRec(CHECKOUT_ID)).helpRequestedAt).toBeTruthy();
-    expect(timerNames()).not.toContain(`R-${CHECKOUT_ID}-final`);
+    expect(timerNames()).toHaveLength(0);
     const alert = alerts(clients.whatsapp)[0];
     expect(JSON.stringify(alert)).toMatch(/Talk to us/);
     // Only the last four digits ever reach an alert.
     expect(JSON.stringify(alert)).not.toContain('919637361371');
   });
 
-  it('uses the closed wording once the code has ended', async () => {
-    const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+  it('names the code while it is open, and not once it has closed', async () => {
+    const a = setup();
+    await toOffer(a.deps);
+    await R.onTap(CHECKOUT_ID, 'help', PHONE, later(a.deps, 73));
+    const open = a.clients.whatsapp.sent.filter((s) => s.type === 'text').map((s) => s.body);
+    expect(open.some((t) => /is open until/.test(t))).toBe(true);
+
+    _resetMemory(); _resetTimers();
+    const b = setup();
+    await toOffer(b.deps);
     const rec = await getRec(CHECKOUT_ID);
-    await R.onTap(CHECKOUT_ID, 'help', PHONE, { ...deps, now: new Date(new Date(rec.codeEndsAt).getTime() + 1000) });
-    const texts = clients.whatsapp.sent.filter((s) => s.type === 'text').map((s) => s.body);
-    expect(texts.some((t) => /and your bag stays saved\.$/.test(t))).toBe(true);
-    expect(texts.some((t) => /is open until/.test(t))).toBe(false);
+    await R.onTap(CHECKOUT_ID, 'help', PHONE, { ...b.deps, now: new Date(new Date(rec.codeEndsAt).getTime() + 1000) });
+    const closed = b.clients.whatsapp.sent.filter((s) => s.type === 'text').map((s) => s.body);
+    expect(closed.some((t) => /and your bag stays saved\.$/.test(t))).toBe(true);
+    expect(closed.some((t) => /is open until/.test(t))).toBe(false);
   });
 
   /*
@@ -509,33 +711,70 @@ describe('an order that came back', () => {
     discount_codes: [],
     ...over,
   });
+  // Three days on plus two and a half hours: after the code went out, inside its life.
+  const AFTER_OFFER = '2026-10-15T09:00:00Z';
 
-  it('attributes it, tags it, cancels the reminder and owes the gift', async () => {
+  it('came back with the code: attributed, tagged, and owed the gift', async () => {
     const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
-    await R.onOrderCreated(orderPayload({ discount_codes: [{ code: rec.code }] }), deps);
+    await R.onOrderCreated(orderPayload({ created_at: AFTER_OFFER, discount_codes: [{ code: rec.code }] }), { ...deps, now: new Date(AFTER_OFFER) });
 
     const after = await getRec(CHECKOUT_ID);
     expect(after).toMatchObject({ outcome: 'recovered', orderId: '5551212', codeUsed: true });
     expect(tagsAdded(clients.shopify)).toEqual(expect.arrayContaining(['wa-cart-recovered', 'gift-in-parcel']));
-    expect(timerNames()).not.toContain(`R-${CHECKOUT_ID}-final`);
+  });
+
+  it('came back after a reminder, before any code: attributed, both later messages cancelled, no gift owed', async () => {
+    // Nothing was promised yet. They simply came back, which is the best
+    // outcome there is: a recovered order and no discount given away.
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    expect(timerNames()).toHaveLength(2);
+    await R.onOrderCreated(orderPayload(), { ...deps, now: new Date('2026-10-12T09:00:00Z') });
+
+    expect(await getRec(CHECKOUT_ID)).toMatchObject({ outcome: 'recovered', orderId: '5551212', codeUsed: false });
+    expect(tagsAdded(clients.shopify)).toContain('wa-cart-recovered');
+    expect(tagsAdded(clients.shopify)).not.toContain('gift-in-parcel');
+    expect(timerNames()).toHaveLength(0);
+    // No code was ever offered, so nobody "missed" one.
+    expect(JSON.stringify(alerts(clients.whatsapp))).not.toMatch(/was NOT applied/);
+    expect(discounts(clients.shopify)).toHaveLength(0);
+  });
+
+  it('is matched by the code alone, when nothing else on the order matches', async () => {
+    /*
+     * ORDER #1239 as it could have been: a different phone on the order, no
+     * OTP attribute, another customer record. The private code is unique to
+     * one cart, so it names that cart with no inference at all.
+     */
+    const { clients, deps } = setup();
+    await toOffer(deps);
+    const rec = await getRec(CHECKOUT_ID);
+    await R.onOrderCreated(
+      { id: 990011, name: '#1239', created_at: AFTER_OFFER, note_attributes: [], phone: '+919000000009', customer: { id: 1 }, discount_codes: [{ code: rec.code.toLowerCase() }] },
+      { ...deps, now: new Date(AFTER_OFFER) },
+    );
+    expect(await getRec(CHECKOUT_ID)).toMatchObject({ outcome: 'recovered', orderId: '990011', codeUsed: true });
+    expect(tagsAdded(clients.shopify)).toEqual(expect.arrayContaining(['wa-cart-recovered', 'gift-in-parcel']));
   });
 
   it('alerts the owner when they came back and the code was NOT applied', async () => {
     const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
-    await R.onOrderCreated(orderPayload(), deps);
+    await toOffer(deps);
+    await R.onOrderCreated(orderPayload({ created_at: AFTER_OFFER }), { ...deps, now: new Date(AFTER_OFFER) });
     expect((await getRec(CHECKOUT_ID)).codeUsed).toBe(false);
     expect(JSON.stringify(alerts(clients.whatsapp))).toMatch(/was NOT applied/);
   });
 
-  it('stops the reminder either way', async () => {
-    const { deps } = setup();
+  it('stops every later message either way', async () => {
+    const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    const rec = await getRec(CHECKOUT_ID);
     await R.onOrderCreated(orderPayload(), deps);
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: new Date(rec.reminderAt) })).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('is idempotent and ignores an order outside the attribution window', async () => {
@@ -562,7 +801,7 @@ describe('an order that came back', () => {
      * still tag it, and we do NOT owe a gift we never charged them for.
      */
     const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
     const late = new Date(new Date(rec.codeEndsAt).getTime() + 3600 * 1000).toISOString();
     await R.onOrderCreated(orderPayload({ created_at: late }), { ...deps, now: new Date(late) });
@@ -693,7 +932,7 @@ describe('a customer who has already ordered', () => {
     }
   });
 
-  it('a prepaid order between the two messages cancels the reminder on the spot', async () => {
+  it('a prepaid order between two messages cancels the rest on the spot', async () => {
     /*
      * No _otpVerifiedPhoneNumber anywhere on this order, so before the fix it
      * reached neither half of the handler: not attributed, and not stopped.
@@ -701,8 +940,7 @@ describe('a customer who has already ordered', () => {
      */
     const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    const rec = await getRec(CHECKOUT_ID);
-    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-final`);
+    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-second`);
 
     // The customer id arrives as a REST number, not a gid.
     await R.onOrderCreated(
@@ -711,23 +949,22 @@ describe('a customer who has already ordered', () => {
     );
 
     expect((await getRec(CHECKOUT_ID)).outcome).toBe('recovered');
-    expect(timerNames()).not.toContain(`R-${CHECKOUT_ID}-final`);
-    // And the reminder refuses even if its timer somehow still fires.
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: new Date(rec.reminderAt) }))
-      .toMatchObject({ skipped: 'outcome-recovered' });
-    expect(templates(clients.whatsapp)).not.toContain('cart_final_v1');
+    expect(timerNames()).toHaveLength(0);
+    // And both refuse even if a timer somehow still fires.
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
   });
 
   it('stops a sequence for an order placed while message 1 was in flight', async () => {
     /*
      * The order predates firstSentAt, so it cannot be a recovery and
-     * attribution rightly declines it. Somebody still has to stop the
-     * reminder, and before the fix nobody did.
+     * attribution rightly declines it. Somebody still has to stop the rest,
+     * and before the fix nobody did.
      */
     const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-final`);
-    const rec = await getRec(CHECKOUT_ID);
+    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-second`);
 
     await R.onOrderCreated(prepaidOrder({ created_at: '2026-10-12T06:20:00Z', phone: '9637361371' }), deps);
 
@@ -735,32 +972,32 @@ describe('a customer who has already ordered', () => {
     expect(after.outcome).toBe('already-ordered');
     expect(after.stoppedByOrder).toBe('777001');
     expect(after.orderId).toBeUndefined(); // not claimed as a recovery
-    expect(timerNames()).not.toContain(`R-${CHECKOUT_ID}-final`);
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: new Date(rec.reminderAt) }))
-      .toMatchObject({ skipped: 'outcome-already-ordered' });
-    expect(templates(clients.whatsapp)).not.toContain('cart_final_v1');
+    expect(timerNames()).toHaveLength(0);
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ skipped: 'outcome-already-ordered' });
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'outcome-already-ordered' });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('attributes a prepaid recovery the OTP attribute could never have matched', async () => {
     /*
      * ORDER #1239, 31 Oct 2026, reproduced. A real recovery: our code applied,
-     * 56 minutes after the message, through Shopify's own checkout so no OTP
-     * attribute, and COD King had minted a SECOND customer record for the same
-     * person so the customer id differed too. Only the shipping phone linked
-     * them, and nothing was tagged: the gift we promised was never flagged.
+     * through Shopify's own checkout so no OTP attribute, and COD King had
+     * minted a SECOND customer record for the same person so the customer id
+     * differed too. Nothing was tagged: the gift we promised was never flagged.
      */
     const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
 
     await R.onOrderCreated(
       prepaidOrder({
-        created_at: '2026-10-12T07:26:00Z',
+        created_at: '2026-10-15T07:26:00Z',
         customer: { id: 25277029941620 }, // a different record for the same person
         shipping_address: { phone: '+91 96373 61371' },
         discount_codes: [{ code: rec.code }],
       }),
-      { ...deps, now: new Date('2026-10-12T07:26:00Z') },
+      { ...deps, now: new Date('2026-10-15T07:26:00Z') },
     );
 
     expect(await getRec(CHECKOUT_ID)).toMatchObject({ outcome: 'recovered', codeUsed: true });
@@ -802,7 +1039,7 @@ describe('a customer who has already ordered', () => {
   });
 
   it('somebody else ordering does not stop a pending sequence', async () => {
-    const { clients, deps } = setup();
+    const { deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
     await R.onOrderCreated(
       prepaidOrder({ id: 777009, phone: '+919000000001', email: 'someone@else.com', customer: { id: 999 } }),
@@ -810,23 +1047,23 @@ describe('a customer who has already ordered', () => {
     );
     const after = await getRec(CHECKOUT_ID);
     expect(after.outcome).toBeUndefined();
-    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-final`);
-    expect(await R.onFinal(CHECKOUT_ID, { ...deps, now: new Date(after.reminderAt) })).toMatchObject({ sent: true });
+    expect(timerNames()).toContain(`R-${CHECKOUT_ID}-second`);
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ sent: true });
   });
 
   it('a recovered order keeps its attribution and is not relabelled', async () => {
     const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
     await R.onOrderCreated(
       {
         id: 5551212,
         name: '#1201',
-        created_at: '2026-10-12T09:00:00Z',
+        created_at: '2026-10-15T09:00:00Z',
         note_attributes: [{ name: '_otpVerifiedPhoneNumber', value: '919637361371' }],
         discount_codes: [{ code: rec.code }],
       },
-      deps,
+      { ...deps, now: new Date('2026-10-15T09:00:00Z') },
     );
     expect((await getRec(CHECKOUT_ID)).outcome).toBe('recovered');
     expect(tagsAdded(clients.shopify)).toEqual(expect.arrayContaining(['wa-cart-recovered', 'gift-in-parcel']));
@@ -834,20 +1071,81 @@ describe('a customer who has already ordered', () => {
 });
 
 describe('a delivery status for a cart message', () => {
-  it('releases the phone lock, because they received nothing', async () => {
+  it('a refused first message is parked and the phone stays held, because two more will try', async () => {
     const { deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
     expect(await getPhoneLock(PHONE)).toBeTruthy();
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_reminder');
+    expect(await getRec(CHECKOUT_ID)).toMatchObject({ deliveryFailed: true, deliveryError: 131049, firstError: 131049 });
+    expect((await getParked(PHONE)).checkoutId).toBe(CHECKOUT_ID);
+    // It used to go back here, when one refusal ended the sequence.
+    expect((await getPhoneLock(PHONE)).checkoutId).toBe(CHECKOUT_ID);
+  });
+
+  it('the lock goes back when the LAST message is refused and none was ever seen', async () => {
+    const { deps } = setup();
+    await toOffer(deps);
+    for (const key of ['cart_reminder', 'cart_reminder_two']) {
+      await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, key);
+    }
+    expect(await getPhoneLock(PHONE)).toBeTruthy();
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, later(deps, 72).now, 'cart_recovery');
     expect(await getPhoneLock(PHONE)).toBe(null);
-    expect(await getRec(CHECKOUT_ID)).toMatchObject({ deliveryFailed: true, deliveryError: 131049 });
+  });
+
+  it('the lock stays when an earlier message DID arrive, even if the last is refused', async () => {
+    const { deps } = setup();
+    await toOffer(deps);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'delivered' }, NOW, 'cart_reminder');
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, later(deps, 72).now, 'cart_recovery');
+    // They heard from us, so the 30 days stand.
+    expect((await getPhoneLock(PHONE)).checkoutId).toBe(CHECKOUT_ID);
+  });
+
+  it('a number that cannot receive WhatsApp ends it at once: no park, lock released', async () => {
+    const { deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131026 }] }, NOW, 'cart_reminder');
+    expect(await getParked(PHONE)).toBe(null);
+    expect(await getPhoneLock(PHONE)).toBe(null);
   });
 
   it('records a good status without touching the lock', async () => {
     const { deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    await R.onCartStatus(CHECKOUT_ID, { status: 'delivered' });
-    expect((await getRec(CHECKOUT_ID)).lastStatus).toBe('delivered');
+    await R.onCartStatus(CHECKOUT_ID, { status: 'delivered' }, NOW, 'cart_reminder');
+    expect(await getRec(CHECKOUT_ID)).toMatchObject({ lastStatus: 'delivered', deliveredAny: true });
+    expect(await getPhoneLock(PHONE)).toBeTruthy();
+  });
+
+  /*
+   * A LATE failure for a message that a later one has already replaced. Acting
+   * on it is what once re-sent message 1, private code and all, to someone
+   * who had already had the whole sequence.
+   */
+  it('a late failure for an earlier message is written down and nothing else', async () => {
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    await R.onSecond(CHECKOUT_ID, later(deps, 24));
+    const before = clients.whatsapp.sent.length;
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, later(deps, 25).now, 'cart_reminder');
+
+    const rec = await getRec(CHECKOUT_ID);
+    expect(rec.firstError).toBe(131049);
+    // Not the message we are waiting on, so it is not "the cart failed".
+    expect(rec.deliveryFailed).toBe(false);
+    expect(await getParked(PHONE)).toBeFalsy();
+    // And a reply now re-sends nothing.
+    await R.onWindowOpen(PHONE, later(deps, 26));
+    expect(clients.whatsapp.sent).toHaveLength(before);
+  });
+
+  it('a status for a message of the retired two-message flow is recorded and ignored', async () => {
+    const { deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_final');
+    expect((await getRec(CHECKOUT_ID)).deliveryFailed).toBe(false);
+    expect(await getParked(PHONE)).toBeFalsy();
     expect(await getPhoneLock(PHONE)).toBeTruthy();
   });
 
@@ -857,13 +1155,17 @@ describe('a delivery status for a cart message', () => {
    * given a checkout id it would tag gid://shopify/Order/<checkoutId>, a
    * well-formed id pointing at nothing.
    */
-  it('maps the wamid to a cart and never to an order', async () => {
-    const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
-    const wamid = clients.whatsapp.sent[0].__wamid || 'fake-wamid-1';
-    const map = await table.get(`WAMID#${wamid}`, 'MAP');
-    expect(map).toMatchObject({ cartId: CHECKOUT_ID, key: 'cart_recovery' });
-    expect(map.orderId).toBeUndefined();
+  it('maps each wamid to its cart and to the message it was, and never to an order', async () => {
+    const { deps } = setup();
+    await toOffer(deps);
+    const keys = [];
+    for (const n of [1, 2, 3]) {
+      const map = await table.get(`WAMID#fake-wamid-${n}`, 'MAP');
+      expect(map.cartId).toBe(CHECKOUT_ID);
+      expect(map.orderId).toBeUndefined();
+      keys.push(map.key);
+    }
+    expect(keys).toEqual(['cart_reminder', 'cart_reminder_two', 'cart_recovery']);
   });
 });
 
@@ -878,7 +1180,7 @@ describe('the rows Flow R writes', () => {
 
   it('never puts the code end in the TTL attribute', async () => {
     const { deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
     const codeEndEpoch = Math.floor(new Date(rec.codeEndsAt).getTime() / 1000);
     expect(rec.expiresAt).not.toBe(codeEndEpoch);
@@ -904,10 +1206,11 @@ describe('reaching a customer the marketing cap would otherwise block', () => {
 
     await R.onFirst(CHECKOUT_ID, deps);
 
-    expect(templates(clients.whatsapp)).not.toContain('cart_recovery_v1');
+    expect(templates(clients.whatsapp)).toHaveLength(0);
     const [msg] = ctaSends(clients.whatsapp);
-    expect(msg.body).toContain('your bag is still waiting for you');
+    expect(msg.body).toContain('Your bag is still saved with us');
     expect(msg.buttonText).toBe('Complete my order');
+    expect(msg.url).toMatch(/\/r\/[\w-]+$/);
     expect((await getRec(CHECKOUT_ID)).firstSentAt).toBeTruthy();
   });
 
@@ -934,38 +1237,68 @@ describe('reaching a customer the marketing cap would otherwise block', () => {
     expect(ctaSends(clients.whatsapp)).toHaveLength(1);
   });
 
-  it('parks a 131049 against the phone and delivers it when they write in', async () => {
+  it('parks a 131049 against the phone and delivers THAT message when they write in', async () => {
     const { clients, deps } = setup({ whatsapp: { failTemplateWith: 131049 } });
 
     await R.onFirst(CHECKOUT_ID, deps);
     expect((await getRec(CHECKOUT_ID)).outcome).toBe('waiting-window');
-    expect(await getPhoneLock(PHONE)).toBe(null); // they received nothing
     expect((await getParked(PHONE)).checkoutId).toBe(CHECKOUT_ID);
 
     // They write to us, which opens the window. The fake only fails TEMPLATES,
     // so this asserts the fallback channel really is a different one.
-    const later = new Date(NOW.getTime() + 2 * 60 * 60 * 1000);
-    await touchInbound(PHONE, later);
-    await R.onWindowOpen(PHONE, { clients, now: later });
+    const at = new Date(NOW.getTime() + 2 * 60 * 60 * 1000);
+    await touchInbound(PHONE, at);
+    await R.onWindowOpen(PHONE, { clients, now: at });
 
     const rec = await getRec(CHECKOUT_ID);
-    expect(ctaSends(clients.whatsapp)).toHaveLength(1);
+    const [msg] = ctaSends(clients.whatsapp);
+    // The reminder that was refused, not a code they were never due yet.
+    expect(msg.body).toContain('Your bag is still saved with us');
+    expect(discounts(clients.shopify)).toHaveLength(0);
     expect(rec.firstSentAt).toBeTruthy();
-    // Cleared, or onFinal would refuse the reminder for a checkout that has
-    // just been delivered successfully.
     expect(rec.outcome).toBe(null);
+    expect(rec.deliveryFailed).toBe(false);
     expect(await getPhoneLock(PHONE)).toBeTruthy();
     expect(await getParked(PHONE)).toBe(null);
   });
 
-  it('drops a parked checkout once its code has closed', async () => {
+  it('a refused THIRD message is parked with its code, and a reply delivers the code', async () => {
+    const { clients, deps } = setup();
+    await toOffer(deps);
+    const rec = await getRec(CHECKOUT_ID);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, later(deps, 72).now, 'cart_recovery');
+    expect((await getParked(PHONE)).until).toBe(rec.codeEndsAt);
+
+    const at = new Date(NOW.getTime() + 74 * HOUR);
+    await touchInbound(PHONE, at);
+    await R.onWindowOpen(PHONE, { clients, now: at });
+    const [msg] = ctaSends(clients.whatsapp);
+    expect(msg.body).toContain(rec.code);
+    // The same code, not a second one.
+    expect(discounts(clients.shopify)).toHaveLength(1);
+  });
+
+  it('drops a parked checkout once the sequence is over', async () => {
     const { clients, deps } = setup({ whatsapp: { failTemplateWith: 131049 } });
     await R.onFirst(CHECKOUT_ID, deps);
 
-    const past = new Date(NOW.getTime() + (RULES.cartRecovery.codeValidHours + 1) * 60 * 60 * 1000);
+    const c = RULES.cartRecovery;
+    const past = new Date(NOW.getTime() + (c.thirdAfterHours + c.codeValidHours + 1) * HOUR);
     await touchInbound(PHONE, past);
     await R.onWindowOpen(PHONE, { clients, now: past });
 
+    expect(ctaSends(clients.whatsapp)).toHaveLength(0);
+    expect(await getParked(PHONE)).toBe(null);
+  });
+
+  it('never delivers a code that has closed', async () => {
+    const { clients, deps } = setup();
+    await toOffer(deps);
+    const rec = await getRec(CHECKOUT_ID);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, later(deps, 72).now, 'cart_recovery');
+    const past = new Date(new Date(rec.codeEndsAt).getTime() + 60000);
+    await touchInbound(PHONE, past);
+    await R.onWindowOpen(PHONE, { clients, now: past });
     expect(ctaSends(clients.whatsapp)).toHaveLength(0);
     expect(await getParked(PHONE)).toBe(null);
   });
@@ -975,9 +1308,9 @@ describe('reaching a customer the marketing cap would otherwise block', () => {
     await R.onFirst(CHECKOUT_ID, deps);
 
     clients.shopify.seedCheckout(checkout({ completedAt: '2026-10-12T07:00:00Z' }));
-    const later = new Date(NOW.getTime() + 60 * 60 * 1000);
-    await touchInbound(PHONE, later);
-    await R.onWindowOpen(PHONE, { clients, now: later });
+    const at = new Date(NOW.getTime() + 60 * 60 * 1000);
+    await touchInbound(PHONE, at);
+    await R.onWindowOpen(PHONE, { clients, now: at });
 
     expect(ctaSends(clients.whatsapp)).toHaveLength(0);
     expect((await getRec(CHECKOUT_ID)).outcome).toBe('already-ordered');
@@ -988,44 +1321,51 @@ describe('reaching a customer the marketing cap would otherwise block', () => {
    * THE REAL FAILURE SHAPE. Meta accepts the send with a 200 and reports the
    * per-user cap asynchronously on the status webhook seconds later, so
    * firstSentAt is already stamped and nothing ever throws. Every 131049 this
-   * store has had arrived this way. A park that only fires on a thrown error
-   * parks nothing, which is exactly what happened: three refusals, zero parked
-   * rows.
+   * store has had arrived this way.
    */
   it('parks on the 131049 Meta reports AFTER accepting the message', async () => {
     const { deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
     expect((await getRec(CHECKOUT_ID)).firstSentAt).toBeTruthy();
-    expect(await getPhoneLock(PHONE)).toBeTruthy();
 
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_reminder');
 
     expect((await getRec(CHECKOUT_ID)).deliveryFailed).toBe(true);
-    expect(await getPhoneLock(PHONE)).toBe(null); // they received nothing
     expect((await getParked(PHONE)).checkoutId).toBe(CHECKOUT_ID);
   });
 
   it('delivers a cart Meta accepted but never delivered, once a window opens', async () => {
     const { clients, deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_reminder');
 
-    const later = new Date(NOW.getTime() + 2 * 60 * 60 * 1000);
-    await touchInbound(PHONE, later);
-    await R.onWindowOpen(PHONE, { clients, now: later });
+    const at = new Date(NOW.getTime() + 2 * 60 * 60 * 1000);
+    await touchInbound(PHONE, at);
+    await R.onWindowOpen(PHONE, { clients, now: at });
 
     const rec = await getRec(CHECKOUT_ID);
     expect(ctaSends(clients.whatsapp)).toHaveLength(1);
-    // Cleared, or onFinal stops with 'first-message-failed' and the reminder
-    // is dropped for a message that has now genuinely gone out.
     expect(rec.deliveryFailed).toBe(false);
     expect(await getParked(PHONE)).toBe(null);
+  });
+
+  it('a reply that delivered a parked message does not count as "they replied" for the next one', async () => {
+    // Their inbound opened the window a moment BEFORE our message went out,
+    // so the next timer must not read it as a conversation in progress.
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_reminder');
+    const at = new Date(NOW.getTime() + 2 * HOUR);
+    await touchInbound(PHONE, at);
+    await R.onWindowOpen(PHONE, { clients, now: new Date(at.getTime() + 1000) });
+    // 24 hours on the window has closed again, so this one is a template.
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 26.5))).toMatchObject({ sent: true });
   });
 
   it('does not park a 131026, because no window helps a number that cannot receive WhatsApp', async () => {
     const { deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131026 }] }, NOW);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131026 }] }, NOW, 'cart_reminder');
     expect(await getParked(PHONE)).toBe(null);
   });
 
@@ -1049,7 +1389,7 @@ describe('reaching a customer the marketing cap would otherwise block', () => {
  * than waiting for it to cost a cart.
  */
 describe('a cart send Meta refuses because the number is in an experiment (130472)', () => {
-  it('parks the checkout against the phone, like 131049', async () => {
+  it('parks the checkout against the phone, like 131049, until the sequence ends', async () => {
     const { deps } = setup({ whatsapp: { failTemplateWith: 130472 } });
     await R.onFirst(CHECKOUT_ID, deps);
 
@@ -1057,44 +1397,41 @@ describe('a cart send Meta refuses because the number is in an experiment (13047
     expect(rec.outcome).toBe('waiting-window');
     const parked = await getParked(PHONE);
     expect(parked.checkoutId).toBe(CHECKOUT_ID);
-    expect(parked.until).toBe(rec.codeEndsAt);
-    expect(await getPhoneLock(PHONE)).toBe(null);
+    const c = RULES.cartRecovery;
+    expect(new Date(parked.until).getTime()).toBe(NOW.getTime() + (c.thirdAfterHours + c.codeValidHours) * HOUR);
   });
 
   it('parks when 130472 arrives asynchronously on the status webhook', async () => {
     const { deps } = setup();
     await R.onFirst(CHECKOUT_ID, deps);
-    expect(await getPhoneLock(PHONE)).toBeTruthy();
 
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 130472 }] }, NOW);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 130472 }] }, NOW, 'cart_reminder');
 
     expect(await getRec(CHECKOUT_ID)).toMatchObject({ deliveryFailed: true, deliveryError: 130472 });
     expect((await getParked(PHONE)).checkoutId).toBe(CHECKOUT_ID);
-    expect(await getPhoneLock(PHONE)).toBe(null);
   });
 
   it('and the window opening then delivers that checkout', async () => {
     const { clients, deps } = setup({ whatsapp: { failTemplateWith: 130472 } });
     await R.onFirst(CHECKOUT_ID, deps);
-    const rec = await getRec(CHECKOUT_ID);
 
-    const later = new Date(NOW.getTime() + 2 * 3600 * 1000);
-    await touchInbound(PHONE, later);
-    await R.onWindowOpen(PHONE, { clients, now: later });
+    const at = new Date(NOW.getTime() + 2 * 3600 * 1000);
+    await touchInbound(PHONE, at);
+    await R.onWindowOpen(PHONE, { clients, now: at });
 
     const cta = clients.whatsapp.sent.filter((m) => m.type === 'cta_url');
     expect(cta).toHaveLength(1);
-    expect(JSON.stringify(cta)).toContain(rec.code);
+    expect(cta[0].body).toContain('Your bag is still saved with us');
     expect(await getParked(PHONE)).toBe(null);
   });
 
-  it('never parks past the code it carries', async () => {
+  it('never parks past the end of the sequence', async () => {
     const { deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
+    await toOffer(deps);
     const rec = await getRec(CHECKOUT_ID);
     const afterTheCode = new Date(new Date(rec.codeEndsAt).getTime() + 60 * 1000);
 
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 130472 }] }, afterTheCode);
+    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 130472 }] }, afterTheCode, 'cart_recovery');
     expect(await getParked(PHONE)).toBe(null);
   });
 });
@@ -1156,8 +1493,8 @@ describe('a captured cart Shopify will not vouch for', () => {
     const { id, clients, deps } = await captured({ customer: justVerified });
     const out = await R.onFirst(id, deps);
     expect(out.sent).toBe(true);
-    expect(templates(clients.whatsapp)).toContain('cart_recovery_v1');
-    expect(discounts(clients.shopify)).toHaveLength(1);
+    expect(templates(clients.whatsapp)).toContain('cart_reminder_v1');
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('never asks Shopify to vouch for a row the checkout webhook signed', async () => {
@@ -1183,44 +1520,3 @@ describe('a captured cart Shopify will not vouch for', () => {
  * inbound delivered MESSAGE 1 all over again, "your bag is still waiting" plus a
  * fresh private code, to somebody who had already had both.
  */
-describe('a reminder that fails is not a sequence to start over', () => {
-  it('keeps the phone lock and parks nothing', async () => {
-    const { deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
-    const lock = await getPhoneLock(PHONE);
-    expect(lock).toBeTruthy();
-
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_final');
-
-    expect(await getPhoneLock(PHONE)).toMatchObject({ checkoutId: CHECKOUT_ID });
-    expect(await getParked(PHONE)).toBeFalsy();
-  });
-
-  it('records the reminder failure under its own fields, not message 1 s', async () => {
-    const { deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_final');
-    const rec = await getRec(CHECKOUT_ID);
-    expect(rec).toMatchObject({ finalDeliveryFailed: true, finalDeliveryError: 131049 });
-    // deliveryFailed is message 1's field and message 1 arrived.
-    expect(rec.deliveryFailed).toBeUndefined();
-  });
-
-  it('so the next inbound message sends nothing', async () => {
-    const { clients, deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
-    const before = clients.whatsapp.sent.length;
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_final');
-    await R.onWindowOpen(PHONE, deps);
-    expect(clients.whatsapp.sent).toHaveLength(before);
-    expect(discounts(clients.shopify)).toHaveLength(1); // the one message 1 minted
-  });
-
-  it('and message 1 failing still behaves exactly as it did', async () => {
-    const { deps } = setup();
-    await R.onFirst(CHECKOUT_ID, deps);
-    await R.onCartStatus(CHECKOUT_ID, { status: 'failed', errors: [{ code: 131049 }] }, NOW, 'cart_recovery');
-    expect(await getPhoneLock(PHONE)).toBe(null);
-    expect(await getRec(CHECKOUT_ID)).toMatchObject({ deliveryFailed: true, deliveryError: 131049 });
-  });
-});

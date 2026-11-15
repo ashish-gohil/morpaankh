@@ -4,13 +4,15 @@
  *
  *   node scripts/cart-recovery.mjs preview <checkoutId>
  *   node scripts/cart-recovery.mjs send    <checkoutId> --live [--force]
- *   node scripts/cart-recovery.mjs final   <checkoutId> --live
+ *   node scripts/cart-recovery.mjs second  <checkoutId> --live
+ *   node scripts/cart-recovery.mjs third   <checkoutId> --live
  *
  * `preview` writes NOTHING and sends nothing: it reads the checkout, prices it
- * against the live public codes, shows the code it would make and both messages
- * as the customer would read them, and prints the link. Use it first, always.
+ * against the live public codes, shows the code the third message would make
+ * and all three messages as the customer would read them, and prints the
+ * link. Use it first, always.
  *
- * The two live commands go through the REAL onFirst / onFinal, so what they
+ * The live commands go through the REAL onFirst / onSecond / onThird, so what they
  * exercise is production and not a copy of it. They refuse outright unless the
  * checkout's phone is in FLOW_R_ALLOWLIST, which is what keeps this tool from
  * ever reaching a customer by accident.
@@ -23,10 +25,10 @@
 import { config } from '../src/config.mjs';
 import { RULES } from '../messages/rules.mjs';
 import { realClients } from '../src/clients/index.mjs';
-import { normalizeCheckout, cartEligible, computeCartOffer, personalCodeName, cartCode, recoveryTimes, formatExpiresAt, formatTimeLeft } from '../src/domain/cart.mjs';
+import { normalizeCheckout, cartEligible, computeCartOffer, personalCodeName, cartCode, sequenceTimes, formatExpiresAt } from '../src/domain/cart.mjs';
 import { itemLine, heroImageUrl } from '../src/domain/order.mjs';
 import { formatINR } from '../src/lib/money.mjs';
-import { withinWindow } from '../src/lib/time.mjs';
+import { withinWindow, addHours } from '../src/lib/time.mjs';
 import { TEMPLATES } from '../messages/templates.mjs';
 import { getRec, releasePhoneLock, getPhoneLock } from '../src/store/cartRecovery.mjs';
 import * as cartRecovery from '../src/worker/cartRecovery.run.mjs';
@@ -36,8 +38,8 @@ const [cmd, arg] = process.argv.slice(2);
 const live = process.argv.includes('--live');
 const force = process.argv.includes('--force');
 
-if (!['preview', 'send', 'final'].includes(cmd) || !arg) {
-  console.error('usage: cart-recovery.mjs <preview|send|final> <checkoutId> [--live] [--force]');
+if (!['preview', 'send', 'second', 'third'].includes(cmd) || !arg) {
+  console.error('usage: cart-recovery.mjs <preview|send|second|third> <checkoutId> [--live] [--force]');
   process.exit(1);
 }
 
@@ -99,20 +101,23 @@ console.log(`  record    ${rec ? `yes (outcome ${rec.outcome || 'none'}, firstSe
 console.log(`  phone lock ${lock ? `held until ${lock.lockUntil} by checkout ${lock.checkoutId}` : 'free'}`);
 
 if (cmd === 'preview') {
-  const times = recoveryTimes(now, RULES);
+  const times = sequenceTimes(now, RULES);
+  // The code is made when the third message goes, and lives codeValidHours from then.
+  const codeEndsAt = addHours(times.thirdAt, RULES.cartRecovery.codeValidHours);
   const vars = {
     customer_name: n.firstName,
     item_line: itemLine(n) || 'your bag',
     code: rec?.code || cartCode(personalCodeName(n.rawFirstName, RULES), 2, RULES),
     saving: formatINR(offer.offerPaise),
-    expires_at: formatExpiresAt(times.codeEndsAt, now),
-    time_left: formatTimeLeft(RULES.cartRecovery.finalBeforeEndMin * 60000),
+    expires_at: formatExpiresAt(codeEndsAt, times.thirdAt),
   };
-  console.log(`\ncode would be  ${vars.code}   (name part from "${n.rawFirstName || '(none)'}" -> ${personalCodeName(n.rawFirstName, RULES)})`);
-  console.log(`closes         ${times.codeEndsAt.toISOString()}  (${vars.expires_at})`);
-  console.log(`reminder       ${times.reminderAt.toISOString()}`);
-  console.log(`link           ${config.publicBaseUrl}/r/<token>`);
-  for (const key of ['cart_recovery', 'cart_final']) {
+  console.log(`\nfirst message   now, a plain reminder`);
+  console.log(`second message  ${times.secondAt.toISOString()}, a plain reminder`);
+  console.log(`third message   ${times.thirdAt.toISOString()}, with the code`);
+  console.log(`code would be   ${vars.code}   (name part from "${n.rawFirstName || '(none)'}" -> ${personalCodeName(n.rawFirstName, RULES)})`);
+  console.log(`code closes     ${codeEndsAt.toISOString()}  (${vars.expires_at})`);
+  console.log(`link            ${config.publicBaseUrl}/r/<token>`);
+  for (const key of ['cart_reminder', 'cart_reminder_two', 'cart_recovery']) {
     console.log(`\n--- ${TEMPLATES[key].name} ---`);
     console.log(fill(TEMPLATES[key].body, vars));
     console.log(`(footer) ${TEMPLATES[key].footer}`);
@@ -156,16 +161,20 @@ if (cmd === 'send') {
   console.log('\nonFirst ->', JSON.stringify(out));
   const after = await getRec(checkoutId);
   console.log('record  ->', JSON.stringify({
-    code: after?.code, offer: after?.offerPaise, firstSentAt: after?.firstSentAt,
-    codeEndsAt: after?.codeEndsAt, reminderAt: after?.reminderAt, outcome: after?.outcome,
+    firstSentAt: after?.firstSentAt, secondAt: after?.secondAt, thirdAt: after?.thirdAt, outcome: after?.outcome,
   }));
   if (after?.token) console.log('link    ->', `${config.publicBaseUrl}/r/${after.token}`);
   process.exit(0);
 }
 
-if (cmd === 'final') {
-  const out = await cartRecovery.onFinal(checkoutId, { clients: realClients, now });
-  console.log('\nonFinal ->', JSON.stringify(out));
+if (cmd === 'second' || cmd === 'third') {
+  const run = cmd === 'second' ? cartRecovery.onSecond : cartRecovery.onThird;
+  const out = await run(checkoutId, { clients: realClients, now });
+  console.log(`\n${cmd} ->`, JSON.stringify(out));
   const after = await getRec(checkoutId);
-  console.log('record  ->', JSON.stringify({ finalSentAt: after?.finalSentAt, finalSkipped: after?.finalSkipped }));
+  console.log('record  ->', JSON.stringify({
+    secondSentAt: after?.secondSentAt, secondSkipped: after?.secondSkipped,
+    thirdSentAt: after?.thirdSentAt, thirdSkipped: after?.thirdSkipped,
+    code: after?.code, codeEndsAt: after?.codeEndsAt, outcome: after?.outcome,
+  }));
 }

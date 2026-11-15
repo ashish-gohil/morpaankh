@@ -112,10 +112,28 @@ async function runQueue(queued, deps) {
   for (const q of queued) {
     const m = q.message;
     if (m.kind !== 'cart') continue;
-    results.push(m.step === 'final' ? await R.onFinal(m.checkoutId, deps) : await R.onFirst(m.checkoutId, deps));
+    const run = { second: R.onSecond, third: R.onThird }[m.step] || R.onFirst;
+    results.push(await run(m.checkoutId, deps));
   }
   return results;
 }
+
+const HOUR = 3600 * 1000;
+/** The same deps, some hours on. */
+const on = (deps, hours) => ({ ...deps, now: new Date(NOW.getTime() + hours * HOUR) });
+/** Fire the two later timers at the times they were armed for. */
+async function runLater(deps, id = ID) {
+  const second = await R.onSecond(id, on(deps, 24));
+  const third = await R.onThird(id, on(deps, 72));
+  return { second, third };
+}
+/** The whole sequence: a reminder, a second a day on, the code three days on. */
+async function toOffer(deps, id = ID) {
+  await R.onFirst(id, deps);
+  return runLater(deps, id);
+}
+// Three days on plus two and a half hours: after the code went out, inside its life.
+const AFTER_OFFER = '2026-10-15T09:00:00Z';
 
 const tapEvent = (token, over = {}) => ({
   pathParameters: { token },
@@ -157,7 +175,7 @@ beforeEach(() => {
 // The journeys that are supposed to work
 // ---------------------------------------------------------------------------
 describe('POSITIVE: the whole way through', () => {
-  it('abandons, is swept, is messaged, is tapped, and comes back with the code', async () => {
+  it('abandons, is swept, is reminded twice, is offered a code on day three, taps it, and comes back with it', async () => {
     const { clients, deps } = world();
 
     // 1. the five-minute sweep finds it and queues it on its own phone group
@@ -166,31 +184,52 @@ describe('POSITIVE: the whole way through', () => {
     expect(queued[0].groupId).toBe(`phone:${PHONE}`);
     expect(queued[0].dedupId).toBe(`cart-first-${ID}`);
 
-    // 2. the worker sends message 1 and nothing else
+    // 2. the worker sends a plain reminder: no code is made, none is named
     await runQueue(queued, deps);
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
+    const first = clients.whatsapp.sent.find((m) => m.name === 'cart_reminder_v1');
+    const firstText = JSON.stringify(first.components);
+    expect(firstText).toContain('Khili Dhoop, size XS');
+    expect(firstText).not.toContain('₹');
+    expect(firstText).not.toContain('SECRETKEY');
+    expect(await getPhoneLock(PHONE)).toMatchObject({ checkoutId: ID });
+
+    // 3. both later messages are armed, a day and three days on, on the same phone group
+    const armed = Object.fromEntries(_peekTimers().map((t) => [t.name, t]));
+    expect(armed[`R-${ID}-second`].at.getTime() - NOW.getTime()).toBe(24 * HOUR);
+    expect(armed[`R-${ID}-third`].at.getTime() - NOW.getTime()).toBe(72 * HOUR);
+    expect(armed[`R-${ID}-third`].groupId).toBe(`phone:${PHONE}`);
+    expect(armed[`R-${ID}-third`].message).toMatchObject({ kind: 'timer', flow: 'R', orderId: ID, step: 'third' });
+
+    // 4. a day on: the second reminder, still no code
+    expect(await R.onSecond(ID, on(deps, 24))).toMatchObject({ sent: true });
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
+
+    // 5. three days on: the private code, made now and nowhere else
+    expect(await R.onThird(ID, on(deps, 72))).toMatchObject({ sent: true });
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1', 'cart_recovery_v1']);
     const made = discounts(clients.shopify);
     expect(made).toHaveLength(1);
-    // Rs 200 is the top tier's ceiling, reached on a Rs 1,599 bag. The same
-    // Rs 200 on a Rs 1,249 bag is 16% off and is what offerTiers now forbids.
+    // Rs 200 is the tier ceiling for a Rs 1,599 bag.
     expect(made[0].amountInr).toBe(200);
     expect(made[0].title).toBe(`Cart recovery #${ID}`);
     const rec = await getRec(ID);
     expect(rec.code).toMatch(/^MORPAANKHBHARTI[2-9]{2}$/);
-    expect(rec.firstSentAt).toBeTruthy();
-    expect(await getPhoneLock(PHONE)).toMatchObject({ checkoutId: ID });
-    expect(timerNames()).toContain(`R-${ID}-final`);
+    // a real expiry: the same instant on the Shopify code and on our row
+    expect(made[0].endsAt).toBe(rec.codeEndsAt);
+    expect(new Date(rec.codeEndsAt).getTime()).toBe(NOW.getTime() + (72 + RULES.cartRecovery.codeValidHours) * HOUR);
 
     // the message carries the code, the item, the saving and the close time
-    const msg = clients.whatsapp.sent.find((s) => s.name === 'cart_recovery_v1');
+    const msg = clients.whatsapp.sent.find((m) => m.name === 'cart_recovery_v1');
     const text = JSON.stringify(msg.components);
     expect(text).toContain(rec.code);
     expect(text).toContain('Khili Dhoop, size XS');
     expect(text).toContain('200');
-    // and never the recovery credential
     expect(text).not.toContain('SECRETKEY');
 
-    // 3. they tap Complete my order
+    // 6. they tap Complete my order: the bag comes back with the code already on it
     const live = await liveifyCode(ID);
     const res = await redirect(tapEvent(live.token));
     expect(res.statusCode).toBe(302);
@@ -199,66 +238,56 @@ describe('POSITIVE: the whole way through', () => {
     expect(back).toContain(`/checkouts/ac/TOK${ID}/recover`);
     expect((await getRec(ID)).clicks).toBe(1);
 
-    // 4. they order, with the code on it
-    await R.onOrderCreated(order({ discount_codes: [{ code: live.code }] }), deps);
-    const done = await getRec(ID);
-    expect(done).toMatchObject({ outcome: 'recovered', orderId: '5551212', codeUsed: true });
+    // 7. they order, with the code on it
+    await R.onOrderCreated(order({ created_at: AFTER_OFFER, discount_codes: [{ code: live.code }] }), { ...deps, now: new Date(AFTER_OFFER) });
+    expect(await getRec(ID)).toMatchObject({ outcome: 'recovered', orderId: '5551212', codeUsed: true });
     expect(tagsAdded(clients.shopify)).toEqual(expect.arrayContaining(['wa-cart-recovered', 'gift-in-parcel']));
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
-
-    // 5. and the reminder that was armed before the order is now a no-op
-    expect(await R.onFinal(ID, { ...deps, now: new Date(done.reminderAt) })).toMatchObject({ skipped: 'outcome-recovered' });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(clients.whatsapp)).toHaveLength(3);
   });
 
-  it('no tap: the reminder goes two hours before the close, then they come back', async () => {
-    const { clients, deps } = world();
-    const { queued } = await sweepAndDrain(clients);
-    await runQueue(queued, deps);
-    const rec = await getRec(ID);
-
-    // the reminder is armed for the stored time, on the same per-phone group
-    const armed = _peekTimers().find((t) => t.name === `R-${ID}-final`);
-    /*
-     * The stored minute when it is still ahead of the caller's clock, and the
-     * clock + 60s floor when it is not. scheduleTimer refuses to arm a timer in
-     * the past, and that floor used to read the WALL clock, which made
-     * asserting the literal value pass only in the morning. It measures against
-     * `deps.now` now, so the fixture's reminderAt is always the stored minute.
-     */
-    const stored = Date.parse(rec.reminderAt);
-    if (stored <= NOW.getTime() + 60 * 1000) expect(new Date(armed.at).getTime()).toBeGreaterThan(NOW.getTime());
-    else expect(new Date(armed.at).toISOString()).toBe(rec.reminderAt);
-    expect(armed.groupId).toBe(`phone:${PHONE}`);
-
-    // it fires
-    expect(await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) })).toMatchObject({ sent: true });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1', 'cart_final_v1']);
-    // the SAME code and the SAME close time, never a new one
-    const after = await getRec(ID);
-    expect(after.code).toBe(rec.code);
-    expect(after.codeEndsAt).toBe(rec.codeEndsAt);
-    expect(discounts(clients.shopify)).toHaveLength(1);
-
-    // then the order
-    await R.onOrderCreated(order({ created_at: after.codeEndsAt, discount_codes: [{ code: rec.code }] }), deps);
-    expect((await getRec(ID)).outcome).toBe('recovered');
-  });
-
-  it('comes back WITHOUT using the code: still recovered, and the owner is told', async () => {
+  it('taps the FIRST reminder: the bag comes back, the link carries no discount, and no code is ever made', async () => {
     const { clients, deps } = world();
     await R.onFirst(ID, deps);
-    await R.onOrderCreated(order(), deps);
-
     const rec = await getRec(ID);
-    expect(rec).toMatchObject({ outcome: 'recovered', codeUsed: false });
+
+    // The link puts the bag back and nothing else. Going through /discount/
+    // with no code would be a URL with nothing after the slash.
+    const res = await redirect(tapEvent(rec.token));
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.Location).toContain(`/checkouts/ac/TOK${ID}/recover`);
+    expect(res.headers.Location).not.toContain('/discount/');
+    expect(res.headers.Location).not.toContain('discount=');
+
+    // They order an hour later, at full price.
+    await R.onOrderCreated(order({ created_at: '2026-10-12T07:30:00Z' }), { ...deps, now: new Date('2026-10-12T07:30:00Z') });
+    expect(await getRec(ID)).toMatchObject({ outcome: 'recovered', codeUsed: false });
+    expect(tagsAdded(clients.shopify)).toContain('wa-cart-recovered');
+    // Nothing was promised, so nothing is owed and nobody "missed" a code.
+    expect(tagsAdded(clients.shopify)).not.toContain('gift-in-parcel');
+    expect(JSON.stringify(alerts(clients.whatsapp))).not.toMatch(/was NOT applied/);
+
+    // Both later messages are cancelled, and refuse even if a timer still fires.
+    expect(timerNames()).toHaveLength(0);
+    const after = await runLater(deps);
+    expect(after.second).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(after.third).toMatchObject({ skipped: 'outcome-recovered' });
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
+  });
+
+  it('comes back after the code went out WITHOUT using it: still recovered, and the owner is told', async () => {
+    const { clients, deps } = world();
+    await toOffer(deps);
+    await R.onOrderCreated(order({ created_at: AFTER_OFFER }), { ...deps, now: new Date(AFTER_OFFER) });
+
+    expect(await getRec(ID)).toMatchObject({ outcome: 'recovered', codeUsed: false });
     expect(tagsAdded(clients.shopify)).toContain('wa-cart-recovered');
     expect(JSON.stringify(alerts(clients.whatsapp))).toMatch(/was NOT applied/);
   });
 
   it('comes back after the code closed but inside the grace: recovered, no gift', async () => {
     const { clients, deps } = world();
-    await R.onFirst(ID, deps);
+    await toOffer(deps);
     const rec = await getRec(ID);
     const late = new Date(new Date(rec.codeEndsAt).getTime() + 3600 * 1000).toISOString();
 
@@ -269,18 +298,21 @@ describe('POSITIVE: the whole way through', () => {
     expect(JSON.stringify(alerts(clients.whatsapp))).not.toMatch(/was NOT applied/);
   });
 
-  it('taps Talk to us: gets a person, and the reminder is called off', async () => {
+  it('taps Talk to us: gets a person, and both later messages are called off', async () => {
     const { clients, deps } = world();
     await R.onFirst(ID, deps);
     await R.onTap(ID, 'help', PHONE, deps);
 
     const reply = sessions(clients.whatsapp);
     expect(reply).toHaveLength(1);
-    expect(JSON.stringify(reply[0])).toMatch(/until/);
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
-    const rec = await getRec(ID);
-    expect(rec.helpRequestedAt).toBeTruthy();
-    expect(await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) })).toMatchObject({ skipped: 'asked-for-a-person' });
+    // No code exists yet, so the reply must not speak of one.
+    expect(JSON.stringify(reply[0])).not.toMatch(/until/);
+    expect(timerNames()).toHaveLength(0);
+    expect((await getRec(ID)).helpRequestedAt).toBeTruthy();
+    const after = await runLater(deps);
+    expect(after.second).toMatchObject({ skipped: 'asked-for-a-person' });
+    expect(after.third).toMatchObject({ skipped: 'asked-for-a-person' });
+    expect(discounts(clients.shopify)).toHaveLength(0);
 
     // and the owner hears about it, with the bag named
     expect(JSON.stringify(alerts(clients.whatsapp))).toMatch(/Khili Dhoop/);
@@ -299,11 +331,8 @@ describe('POSITIVE: the whole way through', () => {
     const { clients, deps } = world([noPhoto]);
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_plain_v1']);
-
-    const rec = await getRec(ID);
-    await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_plain_v1', 'cart_final_plain_v1']);
+    await runLater(deps);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_plain_v1', 'cart_reminder_two_plain_v1', 'cart_recovery_plain_v1']);
   });
 
   it('two phones, one allowlisted: one is messaged and one is only watched', async () => {
@@ -316,10 +345,12 @@ describe('POSITIVE: the whole way through', () => {
     expect(out.enqueued.sort()).toEqual([ID, '77700000000001'].sort());
     await runQueue(queued, deps);
 
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
     expect((await getRec('77700000000001')).outcome).toBe('shadow');
     expect(await getPhoneLock(OTHER)).toBe(null);
-    expect(discounts(clients.shopify)).toHaveLength(1);
+    // The watched one gets no later messages either: its sequence never began.
+    expect(await R.onThird('77700000000001', on(deps, 72))).toMatchObject({ skipped: 'sequence-not-started' });
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('the same bag abandoned twice: the newest wins, and the older is never touched', async () => {
@@ -334,7 +365,7 @@ describe('POSITIVE: the whole way through', () => {
     await runQueue(queued, deps);
 
     expect(await getRec('66748125053300')).toBe(null);
-    const sent = clients.whatsapp.sent.find((s) => s.name === 'cart_recovery_v1');
+    const sent = clients.whatsapp.sent.find((m) => m.name === 'cart_reminder_v1');
     expect(JSON.stringify(sent.components)).toContain('Khili Dhoop');
     expect(customerTemplates(clients.whatsapp)).toHaveLength(1);
 
@@ -472,7 +503,7 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
     expect((await getRec(ID)).outcome).toBe(outcome);
     expect(customerTemplates(clients.whatsapp)).toHaveLength(0);
     expect(discounts(clients.shopify)).toHaveLength(0);
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
+    expect(timerNames()).toHaveLength(0);
   });
 
   it('refuses when the bag already gets as much as we could offer', async () => {
@@ -516,22 +547,45 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
     expect(await getPhoneLock(PHONE)).toBe(null);
   });
 
-  it.each([[131026], [131049], [132001]])('Meta refusing with %i leaves no lock and no reminder', async (code) => {
+  it.each([[131026], [132001]])('Meta refusing with %i ends it: no lock, and nothing later', async (code) => {
     const { clients, deps } = world([cart()], { whatsapp: { failTemplateWith: code } });
     await R.onFirst(ID, deps);
 
     const rec = await getRec(ID);
-    const expected = { 132001: 'template-unusable', 131049: 'waiting-window' }[code] || `meta-${code}`;
+    const expected = { 132001: 'template-unusable' }[code] || `meta-${code}`;
     expect(rec.outcome).toBe(expected);
     expect(rec.firstSentAt).toBeUndefined();
     expect(await getPhoneLock(PHONE)).toBe(null);
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
-    // and the reminder, if something ever did fire it, refuses too
-    expect(await R.onFinal(ID, deps)).toMatchObject({ skipped: 'no-first-message' });
+    // The later timers were armed before the send. They fire, find the
+    // outcome, and send nothing.
+    const after = await runLater(deps);
+    expect(after.second).toMatchObject({ skipped: `outcome-${expected}` });
+    expect(after.third).toMatchObject({ skipped: `outcome-${expected}` });
+    expect(discounts(clients.shopify)).toHaveLength(0);
 
     // the next sweep does NOT try again: the outcome is recorded
     const second = await sweepAndDrain(clients, new Date(NOW.getTime() + 5 * 60000));
     expect(second.out.enqueued).toEqual([]);
+  });
+
+  it('Meta refusing with 131049 does NOT end it: the next two messages still try, a day and three days on', async () => {
+    // Meta's per-person marketing limit. It refused 11 of this flow's first 27
+    // sends, and each of those shoppers used to get exactly one attempt.
+    const { clients, deps } = world([cart()], { whatsapp: { failTemplateWith: 131049 } });
+    await R.onFirst(ID, deps);
+    expect((await getRec(ID)).outcome).toBe('waiting-window');
+    expect(await getParked(PHONE)).toBeTruthy();
+    expect(timerNames()).toEqual(expect.arrayContaining([`R-${ID}-second`, `R-${ID}-third`]));
+    // the sweep does not start it a second time
+    expect((await sweepAndDrain(clients, new Date(NOW.getTime() + 5 * 60000))).out.enqueued).toEqual([]);
+
+    // A day on Meta lets it through.
+    const ok = world([cart()]);
+    expect(await R.onSecond(ID, on(ok.deps, 24))).toMatchObject({ sent: true });
+    expect(customerTemplates(ok.clients.whatsapp)).toEqual(['cart_reminder_two_v1']);
+    // and the offer follows on day three
+    expect(await R.onThird(ID, on(ok.deps, 72))).toMatchObject({ sent: true });
+    expect(discounts(ok.clients.shopify)).toHaveLength(1);
   });
 
   it('a transient failure throws so SQS redelivers, and the customer still gets ONE of everything', async () => {
@@ -543,29 +597,40 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
     expect(half.firstSentAt).toBeUndefined();
     expect(half.outcome).toBeUndefined();
     expect(customerTemplates(clients.whatsapp)).toHaveLength(0);
-    // The code was already created before the send was attempted, which is why
-    // it is memoised: the retry must not mint a second one.
-    expect(discounts(clients.shopify)).toHaveLength(1);
     expect(await getPhoneLock(PHONE)).toBe(null);
 
     // SQS redelivers to a healthy worker. Same table, new clients.
     const ok = world([cart()]);
     await R.onFirst(ID, ok.deps);
-    expect(customerTemplates(ok.clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(ok.clients.whatsapp)).toEqual(['cart_reminder_v1']);
     const sentRec = await getRec(ID);
-    expect(sentRec.code).toBe(half.code);
-    expect(sentRec.codeEndsAt).toBe(half.codeEndsAt);
-    // No SECOND code: the one the failed attempt made is the one they get.
-    expect(discounts(ok.clients.shopify)).toHaveLength(0);
+    // The clock did not restart: the later messages are still measured from
+    // the first attempt, and there is still exactly one timer for each.
+    expect(sentRec.seqAt).toBe(half.seqAt);
+    expect(timerNames().filter((n) => n.startsWith(`R-${ID}-`)).sort()).toEqual([`R-${ID}-second`, `R-${ID}-third`]);
 
     // And a third delivery of the same message changes nothing.
     await R.onFirst(ID, ok.deps);
-    expect(customerTemplates(ok.clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(ok.clients.whatsapp)).toEqual(['cart_reminder_v1']);
+
+    // The same on day three: the code is made once, however often it is delivered.
+    await R.onSecond(ID, on(ok.deps, 24));
+    const bad = world([cart()], { whatsapp: { failTemplateWith: 500 } });
+    await expect(R.onThird(ID, on(bad.deps, 72))).rejects.toThrow();
+    const minted = await getRec(ID);
+    expect(discounts(bad.clients.shopify)).toHaveLength(1);
+    await R.onThird(ID, on(ok.deps, 72.1));
+    const done = await getRec(ID);
+    expect(done.code).toBe(minted.code);
+    expect(done.codeEndsAt).toBe(minted.codeEndsAt);
+    // No SECOND code: the one the failed attempt made is the one they get.
+    expect(discounts(ok.clients.shopify)).toHaveLength(0);
+    expect(customerTemplates(ok.clients.whatsapp).filter((n) => n === 'cart_recovery_v1')).toHaveLength(1);
   });
 
   it('a code collision retries and widens to three digits rather than reusing one', async () => {
     const { clients, deps } = world([cart()], { shopify: { takenCodes: Array(6).fill(true) } });
-    await R.onFirst(ID, deps);
+    await toOffer(deps);
     const made = discounts(clients.shopify);
     expect(made).toHaveLength(7);
     expect(made.slice(0, 6).every((a) => /[2-9]{2}$/.test(a.code))).toBe(true);
@@ -574,58 +639,61 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
   });
 });
 
-describe('NEGATIVE: every reason the reminder stays quiet', () => {
+describe('NEGATIVE: every reason a later message stays quiet', () => {
   async function started(opts = {}) {
-    // Held by reference so a test can mark the code used AFTER it exists.
-    const usage = {};
-    const w = world([cart()], { ...opts, shopify: { discountUsage: usage, ...(opts.shopify || {}) } });
+    const w = world([cart()], opts);
     await R.onFirst(ID, w.deps);
-    const rec = await getRec(ID);
-    return { ...w, usage, rec, at: { ...w.deps, now: new Date(rec.reminderAt) } };
+    return { ...w, rec: await getRec(ID) };
   }
 
-  it('does not send twice', async () => {
+  it('neither later message sends twice', async () => {
     const s = await started();
-    expect(await R.onFinal(ID, s.at)).toMatchObject({ sent: true });
-    expect(await R.onFinal(ID, s.at)).toMatchObject({ skipped: 'already-sent' });
-    expect(customerTemplates(s.clients.whatsapp).filter((n) => n === 'cart_final_v1')).toHaveLength(1);
+    expect(await R.onSecond(ID, on(s.deps, 24))).toMatchObject({ sent: true });
+    expect(await R.onSecond(ID, on(s.deps, 24))).toMatchObject({ skipped: 'already-sent' });
+    expect(await R.onThird(ID, on(s.deps, 72))).toMatchObject({ sent: true });
+    expect(await R.onThird(ID, on(s.deps, 72))).toMatchObject({ skipped: 'already-sent' });
+    expect(customerTemplates(s.clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1', 'cart_recovery_v1']);
+    expect(discounts(s.clients.shopify)).toHaveLength(1);
   });
 
   const quiet = [
-    ['the code has been used by anyone', async (s) => { s.usage[s.rec.discountId] = 1; }, 'code-used'],
-    ['they have written to us since', async (s) => touchInbound(PHONE, new Date(s.rec.reminderAt)), 'they-replied'],
+    ['they have written to us since', async () => touchInbound(PHONE, new Date(NOW.getTime() + 2 * HOUR)), 'they-replied'],
     ['they sent STOP', async () => setOptOut(PHONE, true, NOW), 'opted-out'],
     ['they asked for a person', async (s) => R.onTap(ID, 'help', PHONE, s.deps), 'asked-for-a-person'],
-    ['message 1 never actually reached them', async (s) => R.onCartStatus(ID, { id: (await getRec(ID)).wamids[0], status: 'failed', errors: [{ code: 131026 }] }), 'first-message-failed'],
+    ['the number turned out not to receive WhatsApp', async () => setUndeliverable(PHONE, 'x', NOW), 'undeliverable'],
     ['the checkout has been completed since', async (s) => { s.clients.shopify.seedCheckout(cart(ID, { completedAt: '2026-10-12T20:00:00Z' })); }, 'completed'],
     ['the flow has been switched off since', async () => { config.flows.R = { enabled: false, startAt: '2026-10-01T00:00:00Z' }; }, 'flow-r-off'],
   ];
 
-  it.each(quiet)('stays quiet because %s', async (_name, arrange, reason) => {
+  it.each(quiet)('both stay quiet because %s, and no code is made', async (_name, arrange, reason) => {
     const s = await started();
     await arrange(s);
-    expect(await R.onFinal(ID, s.at)).toMatchObject({ skipped: reason });
-    expect(customerTemplates(s.clients.whatsapp)).not.toContain('cart_final_v1');
-    expect((await getRec(ID)).finalSkipped).toBe(reason);
+    expect(await R.onSecond(ID, on(s.deps, 24))).toMatchObject({ skipped: reason });
+    expect(await R.onThird(ID, on(s.deps, 72))).toMatchObject({ skipped: reason });
+    expect(customerTemplates(s.clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(s.clients.shopify)).toHaveLength(0);
+    const rec = await getRec(ID);
+    expect(rec.secondSkipped).toBe(reason);
+    expect(rec.thirdSkipped).toBe(reason);
   });
 
-  it('stays quiet outside the window, and when there is no time left to act', async () => {
+  it('a timer that fires outside the window is moved to the next opening, never dropped', async () => {
     const s = await started();
-    const end = new Date(s.rec.codeEndsAt);
-    // 23:00 IST on the day of the reminder
-    const night = fromISTWall(2026, 9, 12, 23, 0);
-    expect(await R.onFinal(ID, { ...s.deps, now: night })).toMatchObject({ skipped: 'outside-window' });
-    // ten minutes before the close, which is less than finalMinRemainingMin
-    const late = new Date(end.getTime() - 10 * 60000);
-    expect(await R.onFinal(ID, { ...s.deps, now: late })).toMatchObject({ skipped: 'too-close-to-the-end' });
-    expect(customerTemplates(s.clients.whatsapp)).not.toContain('cart_final_v1');
+    const night = fromISTWall(2026, 9, 15, 23, 0);
+    const out = await R.onThird(ID, { ...s.deps, now: night });
+    expect(out.deferred).toBeTruthy();
+    expect(customerTemplates(s.clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    const t = _peekTimers().find((x) => x.name === `R-${ID}-third`);
+    expect(t.at.getTime()).toBe(fromISTWall(2026, 9, 16, 9, 30).getTime());
+    // and it goes then
+    expect(await R.onThird(ID, { ...s.deps, now: t.at })).toMatchObject({ sent: true });
   });
 });
 
 describe('NEGATIVE: the link itself', () => {
   async function live() {
     const { clients, deps } = world();
-    await R.onFirst(ID, deps);
+    await toOffer(deps);
     return { clients, deps, rec: await liveifyCode(ID) };
   }
 
@@ -672,7 +740,7 @@ describe('NEGATIVE: the link itself', () => {
 
   it('serves the thank-you page once the order is in', async () => {
     const { rec, deps } = await live();
-    await R.onOrderCreated(order({ discount_codes: [{ code: rec.code }] }), deps);
+    await R.onOrderCreated(order({ created_at: AFTER_OFFER, discount_codes: [{ code: rec.code }] }), { ...deps, now: new Date(AFTER_OFFER) });
     const res = await redirect(tapEvent(rec.token));
     expect(res.statusCode).toBe(200);
     expect(res.body).not.toContain('recover?key=');
@@ -690,12 +758,14 @@ describe('NEGATIVE: the link itself', () => {
       const { clients, deps } = world();
       const { queued } = await sweepAndDrain(clients);
       await runQueue(queued, deps);
+      // a tap on the first reminder, before any code exists
+      await redirect(tapEvent((await getRec(ID)).token));
+      await runLater(deps);
       const rec = await liveifyCode(ID);
       await redirect(tapEvent(rec.token));
       await redirect(tapEvent('nope'));
-      await R.onTap(ID, 'help', PHONE, deps);
-      await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) });
-      await R.onOrderCreated(order({ discount_codes: [{ code: rec.code }] }), deps);
+      await R.onTap(ID, 'help', PHONE, on(deps, 73));
+      await R.onOrderCreated(order({ created_at: AFTER_OFFER, discount_codes: [{ code: rec.code }] }), { ...deps, now: new Date(AFTER_OFFER) });
     } finally {
       spies.forEach((s) => s.mockRestore());
     }
@@ -829,16 +899,15 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     expect(discounts(clients.shopify)).toHaveLength(0);
     expect(await getPhoneLock(PHONE)).toBe(null);
     expect((await getRec(`cap_${CART_TOKEN}`)).outcome).toBe('already-ordered');
-    expect(timerNames()).toHaveLength(0);
+    expect(timerNames().filter((t) => t.startsWith('R-'))).toHaveLength(0);
   });
 
   it('COD through COD King: the whole sequence is stopped the moment the order webhook lands', async () => {
     const { clients, deps } = world();
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
-    expect(timerNames()).toContain(`R-${ID}-final`);
-    const rec = await getRec(ID);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(timerNames()).toEqual(expect.arrayContaining([`R-${ID}-second`, `R-${ID}-third`]));
 
     // a COD order, 30 minutes later, carrying the OTP attribute
     clients.shopify.seed({ id: 'gid://shopify/Order/779002', name: '#1302', createdAt: '2026-10-12T07:00:00Z' });
@@ -847,17 +916,17 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
       created_at: '2026-10-12T07:00:00Z',
     }));
 
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
-    // the reminder refuses even if its timer fires anyway
-    await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(timerNames().filter((t) => t.startsWith('R-'))).toHaveLength(0);
+    // both later messages refuse even if a timer fires anyway
+    await runLater(deps);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('PREPAID from a different device and checkout: still stopped, on the shipping phone alone', async () => {
     const { clients, deps } = world();
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
-    const rec = await getRec(ID);
 
     /*
      * Nothing links this to the cart but the number on the shipping address,
@@ -873,9 +942,9 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     const after = await getRec(ID);
     expect(after.outcome).toBe('already-ordered');
     expect(after.stoppedByOrder).toBe('779003');
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
-    await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(timerNames().filter((t) => t.startsWith('R-'))).toHaveLength(0);
+    await runLater(deps);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
   });
 
   it('the order arrives BEFORE the sweep has even started a sequence', async () => {
@@ -926,7 +995,6 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     const { clients, deps } = world();
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
-    const rec = await getRec(ID);
 
     clients.shopify.seed({ id: 'gid://shopify/Order/779005', name: '#1305', createdAt: '2026-10-12T06:00:00Z' });
     const payload = prepaidOrder({
@@ -944,9 +1012,9 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     // The row is stamped once; nothing after it relabels why we stopped.
     expect(after.stoppedByOrder).toBe('779005');
     expect(after.outcomeAt).toBe((await getRec(ID)).outcomeAt);
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
-    await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
+    await runLater(deps);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
   });
 
   it('a REAL recovery is still attributed, tagged and owed its gift', async () => {
@@ -958,19 +1026,21 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     const { clients, deps } = world();
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
+    // The code only exists once the third message has gone, three days on.
+    await runLater(deps);
     const rec = await getRec(ID);
 
-    clients.shopify.seed({ id: 'gid://shopify/Order/779007', name: '#1239', createdAt: '2026-10-12T07:26:00Z' });
+    clients.shopify.seed({ id: 'gid://shopify/Order/779007', name: '#1239', createdAt: '2026-10-15T07:26:00Z' });
     await orderWebhookThroughRouter(clients, prepaidOrder({
       id: 779007, admin_graphql_api_id: 'gid://shopify/Order/779007', name: '#1239',
-      created_at: '2026-10-12T07:26:00Z',
+      created_at: '2026-10-15T07:26:00Z',
       customer: { id: 25277029941620 },
       discount_codes: [{ code: rec.code }],
     }));
 
     expect(await getRec(ID)).toMatchObject({ outcome: 'recovered', orderId: '779007', codeUsed: true });
     expect(tagsAdded(clients.shopify)).toEqual(expect.arrayContaining(['wa-cart-recovered', 'gift-in-parcel']));
-    expect(timerNames()).not.toContain(`R-${ID}-final`);
+    expect(timerNames().filter((t) => t.startsWith('R-'))).toHaveLength(0);
   });
 
   it('a phone written any way at all still matches', async () => {
@@ -994,7 +1064,6 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     const { clients, deps } = world();
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
-    const rec = await getRec(ID);
 
     clients.shopify.seed({ id: 'gid://shopify/Order/779009', name: '#1309', createdAt: '2026-10-12T06:30:00Z' });
     await orderWebhookThroughRouter(clients, prepaidOrder({
@@ -1005,10 +1074,10 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     }));
 
     expect((await getRec(ID)).outcome).toBeUndefined();
-    expect(timerNames()).toContain(`R-${ID}-final`);
-    // and the reminder still goes out, exactly as before
-    await R.onFinal(ID, { ...deps, now: new Date(rec.reminderAt) });
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1', 'cart_final_v1']);
+    expect(timerNames()).toContain(`R-${ID}-second`);
+    // and the rest of the sequence still goes out, exactly as before
+    await runLater(deps);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1', 'cart_recovery_v1']);
   });
 
   it('REGRESSION: an order six days old does not silence a fresh cart', async () => {
@@ -1025,7 +1094,7 @@ describe('ORDERED: an order stops the sequence, whatever shape it arrives in', (
     });
     const { queued } = await sweepAndDrain(clients);
     await runQueue(queued, deps);
-    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_recovery_v1']);
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1']);
   });
 });
 

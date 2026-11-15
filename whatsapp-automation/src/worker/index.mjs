@@ -930,8 +930,11 @@ async function onTimer(m) {
   // Flow R carries the CHECKOUT id in the orderId slot: a timer is named
   // (flow, id, step) and an abandoned checkout has no order to name it after.
   if (m.flow === 'R') {
-    if (m.step === 'final') return cartRecovery.onFinal(m.orderId, d);
-    return log.info('timer: unknown R step', { step: m.step });
+    if (m.step === 'second') return cartRecovery.onSecond(m.orderId, d);
+    if (m.step === 'third') return cartRecovery.onThird(m.orderId, d);
+    // 'final' was the two-message flow's reminder. Nothing arms it any more;
+    // one that was already armed when the sequence changed is acked and dropped.
+    return log.info('timer: R step not handled', { step: m.step });
   }
   // Flow W carries the CUSTOMER id in the orderId slot, for the same reason
   // Flow R carries a checkout id: a timer is named (flow, id, step) and a
@@ -1046,7 +1049,8 @@ async function onUserPreference(m) {
 }
 
 async function onCart(m) {
-  if (m.step === 'final') return cartRecovery.onFinal(m.checkoutId, deps());
+  if (m.step === 'second') return cartRecovery.onSecond(m.checkoutId, deps());
+  if (m.step === 'third') return cartRecovery.onThird(m.checkoutId, deps());
   return cartRecovery.onFirst(m.checkoutId, deps());
 }
 

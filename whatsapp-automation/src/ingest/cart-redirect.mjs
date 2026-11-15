@@ -69,6 +69,18 @@ export function buildTarget(rec, rules = RULES) {
   const items = (rec.cartItems || []).map((i) => `${i.v}:${i.q}`).join(',');
 
   /*
+   * NO CODE YET. The first two messages are plain reminders, so their link
+   * simply puts the bag back. It must not go through /discount/ at all: with
+   * nothing after the slash that is `/discount/?redirect=`, a URL Shopify has
+   * no reason to honour, and a shopper tapping "Complete my order" would land
+   * wherever it happened to send them.
+   */
+  if (!rec.code) {
+    if (recovery) return recovery;
+    return items ? `${STORE}/cart/${items}` : STORE;
+  }
+
+  /*
    * A CAPTURED cart has no recover URL, because it never became a Shopify
    * checkout: that is the whole reason it was captured. Rebuild the bag as a
    * /cart permalink instead of dropping them on the home page having just been

@@ -77,6 +77,27 @@ export const SESSION = {
       'Tap below and it is applied for you.',
     ctaText: 'Complete my order',
   },
+  // The two plain reminders, free-form. Same words as their templates.
+  cart_reminder: {
+    type: 'cta_url',
+    body:
+      'Hello {{customer_name}}, thank you for visiting Morpaankh. Your bag is still saved with us.\n\n' +
+      '{{item_line}}\n\n' +
+      'Every Morpaankh piece is checked by hand before it leaves us, and we would love for yours to be next. ' +
+      'Your bag is just as you left it, so finishing your order takes less than a minute.\n\n' +
+      'Tap below to pick up where you stopped.',
+    ctaText: 'Complete my order',
+  },
+  cart_reminder_two: {
+    type: 'cta_url',
+    body:
+      'Hello {{customer_name}}, thank you for considering Morpaankh. The bag you put together is still saved.\n\n' +
+      '{{item_line}}\n\n' +
+      'If a question about size, fabric or delivery is holding you back, tap Talk to us and a person from our team will reply. ' +
+      'You can finish your order in less than a minute.\n\n' +
+      'We would be glad to send this one to you.',
+    ctaText: 'Complete my order',
+  },
   cart_final: {
     type: 'cta_url',
     body:

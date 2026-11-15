@@ -209,16 +209,21 @@ describe('the router reaches Flow R', () => {
     expect(await getRec(CART)).toBe(null);
   });
 
-  it('routes the final step by checkoutId, not orderId', async () => {
+  it('routes the later steps by checkoutId, not orderId', async () => {
     config.flows.R = { enabled: true, startAt: '2026-10-01T00:00:00Z' };
-    expect(await routes.cart({ kind: 'cart', step: 'final', checkoutId: CART })).toMatchObject({ skipped: 'no-record' });
+    expect(await routes.cart({ kind: 'cart', step: 'second', checkoutId: CART })).toMatchObject({ skipped: 'no-record' });
+    expect(await routes.cart({ kind: 'cart', step: 'third', checkoutId: CART })).toMatchObject({ skipped: 'no-record' });
   });
 
-  it('routes an R timer to the reminder, reading the checkout id out of the orderId slot', async () => {
+  it('routes an R timer to its stage, reading the checkout id out of the orderId slot', async () => {
     config.flows.R = { enabled: true, startAt: '2026-10-01T00:00:00Z' };
-    expect(await routes.timer({ kind: 'timer', flow: 'R', orderId: CART, step: 'final' }))
-      .toMatchObject({ skipped: 'no-record' });
-    // An unknown step is logged and dropped, never retried into a send.
+    for (const step of ['second', 'third']) {
+      expect(await routes.timer({ kind: 'timer', flow: 'R', orderId: CART, step })).toMatchObject({ skipped: 'no-record' });
+    }
+    // 'final' was the two-message flow's reminder. One still armed when the
+    // sequence changed is acked and dropped, and so is anything unknown:
+    // neither may ever be retried into a send.
+    expect(await routes.timer({ kind: 'timer', flow: 'R', orderId: CART, step: 'final' })).toBeUndefined();
     expect(await routes.timer({ kind: 'timer', flow: 'R', orderId: CART, step: 'nonsense' })).toBeUndefined();
   });
 
@@ -232,7 +237,7 @@ describe('the router reaches Flow R', () => {
   it('a cart message status is handled as a cart and never as an order', async () => {
     await ensureRec(CART, { phone: OWNER, checkoutId: CART });
     await patchRec(CART, { firstSentAt: '2026-10-12T06:30:00Z' });
-    await table.put({ PK: 'WAMID#wamid.CART', SK: 'MAP', cartId: CART, key: 'cart_recovery' });
+    await table.put({ PK: 'WAMID#wamid.CART', SK: 'MAP', cartId: CART, key: 'cart_reminder' });
 
     await routes.wa_status({
       kind: 'wa_status',
@@ -261,7 +266,7 @@ describe('the router reaches Flow R', () => {
 
     await ensureRec(CART, { phone: PHONE, checkoutId: CART });
     await patchRec(CART, { firstSentAt: now.toISOString() });
-    await table.put({ PK: 'WAMID#wamid.CART2', SK: 'MAP', cartId: CART, key: 'cart_recovery' });
+    await table.put({ PK: 'WAMID#wamid.CART2', SK: 'MAP', cartId: CART, key: 'cart_reminder' });
 
     await routes.wa_status({
       kind: 'wa_status',

@@ -435,6 +435,56 @@ export const TEMPLATES = {
    * message and there is not going to be one: the code closing IS the deadline,
    * and a flow that keeps talking past its own deadline has nothing to say.
    */
+  /*
+   * Flow R's two plain reminders (owner's decision, 2026-11-14).
+   *
+   * The sequence is now three messages: this at about 20 minutes, the second
+   * at 24 hours, and cart_recovery, the one with the private code, at 72. So
+   * NEITHER of these names a code, a saving or a deadline. A reminder that
+   * hints at an offer it does not carry is a claim we cannot honour, and a
+   * shopper who learns the first message always has a code learns to abandon
+   * on purpose.
+   *
+   * "Saved", never "reserved": the bag is kept, the stock is not held.
+   *
+   * MARKETING, which is what Meta's own policy calls a cart reminder. The
+   * second one offers a person on purpose: a day on, an unanswered question
+   * about size or delivery is the likeliest thing in the way, and a reply
+   * hands the bag to someone who can actually answer it. The automatic
+   * messages stop the moment they do.
+   */
+  cart_reminder: {
+    name: 'cart_reminder_v1',
+    language: 'en',
+    category: 'MARKETING',
+    header: imageHeader(SAMPLE_PRODUCT_IMAGE),
+    body:
+      'Hello {{customer_name}}, thank you for visiting Morpaankh. Your bag is still saved with us.\n\n' +
+      '{{item_line}}\n\n' +
+      'Every Morpaankh piece is checked by hand before it leaves us, and we would love for yours to be next. ' +
+      'Your bag is just as you left it, so finishing your order takes less than a minute.\n\n' +
+      'Tap below to pick up where you stopped.',
+    examples: { customer_name: 'Aarav', item_line: 'Khili Dhoop, size M' },
+    buttons: [urlBtn('Complete my order', 'r'), qr('Talk to us', 'R', 'help')],
+    footer: 'Reply STOP to stop these messages',
+  },
+
+  cart_reminder_two: {
+    name: 'cart_reminder_two_v1',
+    language: 'en',
+    category: 'MARKETING',
+    header: imageHeader(SAMPLE_PRODUCT_IMAGE),
+    body:
+      'Hello {{customer_name}}, thank you for considering Morpaankh. The bag you put together is still saved.\n\n' +
+      '{{item_line}}\n\n' +
+      'If a question about size, fabric or delivery is holding you back, tap Talk to us and a person from our team will reply. ' +
+      'You can finish your order in less than a minute.\n\n' +
+      'We would be glad to send this one to you.',
+    examples: { customer_name: 'Aarav', item_line: 'Khili Dhoop, size M' },
+    buttons: [urlBtn('Complete my order', 'r'), qr('Talk to us', 'R', 'help')],
+    footer: 'Reply STOP to stop these messages',
+  },
+
   cart_final: {
     name: 'cart_final_v1',
     language: 'en',
@@ -931,6 +981,36 @@ export const LEGACY = {
       saving: '₹200',
       expires_at: 'tomorrow at 9:20 PM',
     },
+    buttons: [urlBtn('Complete my order', 'r'), qr('Talk to us', 'R', 'help')],
+    footer: 'Reply STOP to stop these messages',
+  },
+
+  cart_reminder: {
+    name: 'cart_reminder_plain_v1',
+    language: 'en',
+    category: 'MARKETING',
+    body:
+      'Hello {{customer_name}}, thank you for visiting Morpaankh. Your bag is still saved with us.\n\n' +
+      '{{item_line}}\n\n' +
+      'Every Morpaankh piece is checked by hand before it leaves us, and we would love for yours to be next. ' +
+      'Your bag is just as you left it, so finishing your order takes less than a minute.\n\n' +
+      'Tap below to pick up where you stopped.',
+    examples: { customer_name: 'Aarav', item_line: 'Khili Dhoop, size M' },
+    buttons: [urlBtn('Complete my order', 'r'), qr('Talk to us', 'R', 'help')],
+    footer: 'Reply STOP to stop these messages',
+  },
+
+  cart_reminder_two: {
+    name: 'cart_reminder_two_plain_v1',
+    language: 'en',
+    category: 'MARKETING',
+    body:
+      'Hello {{customer_name}}, thank you for considering Morpaankh. The bag you put together is still saved.\n\n' +
+      '{{item_line}}\n\n' +
+      'If a question about size, fabric or delivery is holding you back, tap Talk to us and a person from our team will reply. ' +
+      'You can finish your order in less than a minute.\n\n' +
+      'We would be glad to send this one to you.',
+    examples: { customer_name: 'Aarav', item_line: 'Khili Dhoop, size M' },
     buttons: [urlBtn('Complete my order', 'r'), qr('Talk to us', 'R', 'help')],
     footer: 'Reply STOP to stop these messages',
   },

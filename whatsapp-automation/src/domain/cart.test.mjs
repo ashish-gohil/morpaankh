@@ -4,7 +4,7 @@ import { itemLine, heroImageUrl } from './order.mjs';
 import { withinWindow } from '../lib/time.mjs';
 import {
   normalizeCheckout, properFirstName, isPartialAdvance, cartEligible, computeCartOffer,
-  bestPublicSavingPaise, personalCodeName, codeDigits, cartCode, recoveryTimes, tierMaxPaise,
+  bestPublicSavingPaise, personalCodeName, codeDigits, cartCode, sequenceTimes, sequenceEnd, tierMaxPaise,
   formatExpiresAt, formatTimeLeft,
 } from './cart.mjs';
 
@@ -303,35 +303,46 @@ describe('the personal code', () => {
   });
 });
 
-describe('recoveryTimes', () => {
-  const t = (iso) => recoveryTimes(new Date(iso), RULES);
-
-  it('closes 24h after the first message when the reminder lands in the window', () => {
-    // 16:30 IST -> ends 16:30 next day, reminder 14:30, both inside 09:30-22:30.
-    const r = t('2026-10-12T11:00:00Z');
-    expect(r.codeEndsAt.toISOString()).toBe('2026-10-13T11:00:00.000Z');
-    expect(r.reminderAt.toISOString()).toBe('2026-10-13T09:00:00.000Z');
+describe('sequenceTimes', () => {
+  it('puts the second message a day on and the third three days on, at the same time of day', () => {
+    // 16:30 IST on the 12th.
+    const t = sequenceTimes(new Date('2026-10-12T11:00:00Z'), RULES);
+    expect(t.secondAt.toISOString()).toBe('2026-10-13T11:00:00.000Z');
+    expect(t.thirdAt.toISOString()).toBe('2026-10-15T11:00:00.000Z');
   });
 
-  it('moves a reminder that lands before the window opens, and the end moves with it', () => {
-    // 10:00 IST -> reminder would be 08:00, before 09:30. Reminder goes to
-    // 09:30 and the code end to 11:30, so the code lives LONGER, never shorter.
-    const r = t('2026-10-12T04:30:00Z');
-    expect(r.reminderAt.toISOString()).toBe('2026-10-13T04:00:00.000Z'); // 09:30 IST
-    expect(r.codeEndsAt.toISOString()).toBe('2026-10-13T06:00:00.000Z'); // 11:30 IST
-  });
-
-  it('the code end only ever moves later, for every minute of the day', () => {
+  it('keeps both inside the send window, for every minute the window is open', () => {
+    const w = RULES.cartRecovery.sendWindow;
     for (let m = 0; m < 24 * 60; m += 7) {
-      const first = new Date(Date.UTC(2026, 9, 12, 0, 0) + m * 60000);
-      const r = recoveryTimes(first, RULES);
-      expect(r.codeEndsAt.getTime()).toBeGreaterThanOrEqual(first.getTime() + 24 * 3600 * 1000);
-      expect(r.reminderAt.getTime()).toBeLessThan(r.codeEndsAt.getTime());
-      expect(r.reminderAt.getTime()).toBeGreaterThan(first.getTime());
-      // And the reminder is always somewhere we are allowed to send, which is
-      // the half of this the comment used to promise and never check.
-      expect(withinWindow(r.reminderAt, RULES.cartRecovery.sendWindow)).toBe(true);
+      const start = new Date(Date.UTC(2026, 9, 12, 0, 0) + m * 60000);
+      if (!withinWindow(start, w)) continue; // a sequence only ever starts inside it
+      const t = sequenceTimes(start, RULES);
+      expect(withinWindow(t.secondAt, w)).toBe(true);
+      expect(withinWindow(t.thirdAt, w)).toBe(true);
+      expect(t.thirdAt.getTime()).toBeGreaterThan(t.secondAt.getTime());
     }
+  });
+
+  it('moves a time that would fall outside the window to the next opening, never earlier', () => {
+    // A start outside the window cannot happen, which is exactly why the guard
+    // is worth pinning: it is what a future rule change would lean on.
+    const start = new Date('2026-10-12T18:30:00Z'); // 00:00 IST, outside 09:30-22:30
+    const t = sequenceTimes(start, RULES);
+    expect(withinWindow(t.secondAt, RULES.cartRecovery.sendWindow)).toBe(true);
+    expect(t.secondAt.getTime()).toBeGreaterThanOrEqual(start.getTime() + 24 * 3600 * 1000);
+  });
+});
+
+describe('sequenceEnd', () => {
+  it('is when the code closes, once there is a code', () => {
+    const end = sequenceEnd({ seqAt: '2026-10-12T11:00:00Z', codeEndsAt: '2026-10-16T11:00:00Z' }, RULES);
+    expect(end.toISOString()).toBe('2026-10-16T11:00:00.000Z');
+  });
+
+  it('before there is a code, is when the code it would mint would close', () => {
+    const c = RULES.cartRecovery;
+    const end = sequenceEnd({ seqAt: '2026-10-12T11:00:00Z' }, RULES);
+    expect(end.getTime()).toBe(new Date('2026-10-12T11:00:00Z').getTime() + (c.thirdAfterHours + c.codeValidHours) * 3600 * 1000);
   });
 });
 

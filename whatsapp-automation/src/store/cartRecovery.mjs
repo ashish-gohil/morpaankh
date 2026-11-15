@@ -191,6 +191,20 @@ export const setCartLinkMap = (token, checkoutId) =>
   table.put({ PK: linkPk(token), SK: 'MAP', checkoutId: String(checkoutId), expiresAt: ttl() });
 export const getCartLinkMap = (token) => table.get(linkPk(token), 'MAP');
 
+/*
+ * The private code -> the cart it was minted for.
+ *
+ * The code is the one thing an order carries that is unique to a cart. An
+ * order was matched to its cart by phone alone, and an order placed through
+ * the recovery link carries no OTP number, so the first order this flow ever
+ * won back (#1239, 2026-10-31) was never credited to it. The storefront reads
+ * the same row to show a countdown that ends when the code really does.
+ */
+const codePk = (code) => `CARTCODE#${String(code || '').trim().toUpperCase()}`;
+export const setCartCodeMap = (code, checkoutId) =>
+  table.put({ PK: codePk(code), SK: 'MAP', checkoutId: String(checkoutId), expiresAt: ttl() });
+export const getCartCodeMap = (code) => (code ? table.get(codePk(code), 'MAP') : Promise.resolve(null));
+
 /**
  * The CART REC rows, for the digest and for attributing an order to a cart.
  *
