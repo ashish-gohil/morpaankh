@@ -518,7 +518,7 @@
       bar.setAttribute('data-end', String(Math.round(o.end / 1000)));
       bar.innerHTML =
         '<a class="tapi-announce__inner" href="/cart">' +
-        '<span class="tapi-announce__text">Your bag is saved. ₹' + Number(o.saving).toLocaleString('en-IN') + ' off ends in</span>' +
+        '<span class="tapi-announce__text">Your bag is saved. ₹' + Number(o.saving).toLocaleString('en-IN') + ' off ends in</span> ' +
         '<span class="tapi-offerbar__time">' +
         '<span data-cd-d-group hidden><b data-cd-d>00</b>d </span>' +
         '<b data-cd-h>00</b>:<b data-cd-m>00</b>:<b data-cd-s>00</b></span></a>';

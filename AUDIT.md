@@ -422,9 +422,9 @@ stock.
 
 | Part | Commit | State |
 | --- | --- | --- |
-| Three messages; the private code is minted only for the third | `b4a209a` (feat/wa-language) | not deployed |
-| `GET /cart-offer/{code}`: is this code open, what it saves, when it ends | `9ec475c` (feat/wa-language) | not deployed |
-| Saved-bag bar with a server-timed countdown; struck total on the cart | `8566fd3` (main) | not pushed to the live theme |
+| Three messages; the private code is minted only for the third | `b4a209a` (feat/wa-language) | deployed 2026-11-15, 22:28 IST |
+| `GET /cart-offer/{code}`: is this code open, what it saves, when it ends | `9ec475c` (feat/wa-language) | deployed 2026-11-15, 22:28 IST |
+| Saved-bag bar with a server-timed countdown; struck total on the cart | `8566fd3` (main) | pushed to the live theme 2026-11-15 |
 | Eight `cart_reminder` templates, English and Hindi, with and without a photo | submitted 2026-11-15 | all APPROVED, MARKETING |
 
 **What holds it in place.** 3,184 service tests, including the two the spec asked for: the
@@ -441,10 +441,21 @@ a private code is in the cookie, the clock is the server's, a closed code shows 
   is not empty.
 - `tapi-offers.js` already left a private code alone. No change was needed there.
 - `cart_final_v1` is no longer sent by anything. Its definitions are still in the registries.
-- The bar was measured on the live header (44 px tall, one line at 360 px, header still
-  sticky) by injecting it into a browser tab. It has not been seen end to end with a real
-  code, because neither half is live yet.
 
-**To go live, in this order.** Deploy the service (the diff adds one route and lets API
-Gateway invoke cart-capture for it, so it needs `--require-approval never`). Then push the six
-theme files. The theme is safe to push first as well: with no endpoint it shows nothing.
+**Live, 2026-11-15.** Owner's instruction: deploy everything and push the theme if there are
+no errors. The diff was the code bundle, one route and API Gateway's permission to invoke
+cart-capture for it.
+
+- Service: 16 of 16 functions on the new code, alarms 9 of 9 OK, dead-letter queue 0, no
+  function errors in the 45 minutes after.
+- Endpoint: an unknown code answers `{"live":false}` to the storefront origin, uncached; any
+  other origin, or none, gets 403. `/cart-capture` still refuses a bad post.
+- Theme: the six live files were pulled first and matched the repository, then pushed and
+  pulled back identical. The live page prints the offer endpoint and serves the new script.
+- The bar, seen on the live theme: pinned above the header while scrolled, 44 px tall, digits
+  ticking, no script errors. This was a simulation in one browser tab (a test cookie, a
+  remembered answer, a non-empty bag), cleaned up afterwards.
+
+**Not yet seen.** A real third message with a real code, tapped by a real shopper. The first
+one is at least 72 hours away. When it happens, check that the code shows on the cart and
+that the bar's time matches the code's end time in Shopify.
