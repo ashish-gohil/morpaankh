@@ -326,10 +326,18 @@ Status is one of **fixed** (committed, with a test that fails on the old code), 
     enqueue is already handled. Closing it costs a read on every webhook.
 19. **Nothing reconciles a payment whose webhook never arrives.** decision.
     No case in 21 days of logs. It would be a paid-link check in the order sweep.
-20. **11 of 21 delivery receipts this month carried no pricing category.** open.
+20. **11 of 21 delivery receipts this month carried no pricing category.** explained, no change.
     The digest prices those at nothing. The cause is unknown, so nothing was changed to fit
     a guess: the worker now logs the field names of such a receipt. One day of logs after a
     deploy will show the shape.
+    *Read 2026-11-16:* 7 such receipts from 14 to 16 November. Each holds only `id`,
+    `recipient_id`, `recipient_user_id`, `status`, `timestamp`: no `pricing` and no
+    `conversation` object at all. They are not receipts for this service's sends. On 14 Nov
+    (12:29 to 12:32 UTC) the service sent nothing in the 40 minutes before. On 16 Nov the
+    service's two templates (04:35 and 04:40 UTC) got their own priced receipts at 04:37 and
+    04:44; the three unpriced ones came at 05:03, in the middle of a customer's chat. They
+    are messages a person typed in the business app. Inside a customer's open window those
+    are free, so pricing them at nothing is right.
 21. **A payment link is created before the undeliverable check.** open.
     The link is unused and costs nothing, but it is clutter in Razorpay.
 
@@ -399,12 +407,19 @@ paint 1.5 s (the hero image), layout shift 0, 215 requests, about 3.4 MB.
     They are PNG sources (`Gemini_Generated_Image_*.png`) of 316, 297 and 228 KB. They sit
     stacked in the viewport, so lazy loading cannot defer the second and third. Re-exporting
     the three as JPEG is the cheap fix and is an asset change, not a code one.
+    *Corrected 2026-11-16:* re-exporting would save nothing. Measured on the CDN, the three
+    are already served as WebP to any browser that accepts it: 860 KB at 2000 px, 611 KB at
+    1600 px; `format=pjpg` is ignored for those browsers. The only lever left is not to fetch
+    slides 2 and 3 until the page has loaded (a hero script change, about 500 KB off a
+    desktop first load). Not done: it changes the live hero, so it waits for the owner.
 
 **Scans, for the record.** The fallback ran about 176 times a day from 6 to 13 November. It
 stopped on its own at noon on the 14th, because a cart capture landed inside the sweep's
 window and the query stopped coming back empty. So the hour before the deploy shows no drop
 to compare against. The expected steady state is a handful of scans a day (the digest, the
 nightly review sweep, the tracking poller). Check `Scan` on the table's metrics after a day.
+*Checked 2026-11-16:* 18 scans on 15 November and 15 by 19:15 IST on the 16th, in a steady
+2, 6, 6, 4 pattern across each day. Down from about 176 a day.
 
 ## 7. Cart recovery rebuilt, 2026-11-15
 
@@ -459,3 +474,9 @@ cart-capture for it.
 **Not yet seen.** A real third message with a real code, tapped by a real shopper. The first
 one is at least 72 hours away. When it happens, check that the code shows on the cart and
 that the bar's time matches the code's end time in Shopify.
+
+*2026-11-16, 19:15 IST:* no cart has entered the flow since go-live. That is the store, not
+the capture: Shopify shows no order since #1255 (14 Nov, 12:22 IST) and no new abandoned
+checkout, and the same silence ran from 7 to 12 November. Alarms 9 of 9 OK, dead-letter queue
+0, no error lines. The 72-hour clock for a real third message starts at the first captured
+cart, not at the deploy.
