@@ -422,11 +422,19 @@
         "products_to_show": 8,
         "color_scheme": "background-1"
       }
+    },
+    "assurance": {
+      "type": "tapi-assurance",
+      "settings": {
+        "heading": "Shopping with Morpaankh",
+        "cod": true
+      }
     }
   },
   "order": [
     "tapi_catalog_strip",
     "tapi_hero",
+    "assurance",
     "tapi_collection_tiles",
     "tapi_featured",
     "tapi_watch_buy",

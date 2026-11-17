@@ -11,6 +11,9 @@
   endif
 -%}
 <aside class="tapi-marquee" aria-label="Brand promises">
+  {%- comment -%} The track repeats every line twice to loop, so it stays hidden;
+    this list is what a screen reader reads, each promise once. {%- endcomment -%}
+  <ul class="visually-hidden">{%- for i in items -%}<li>{{ i }}</li>{%- endfor -%}</ul>
   <div class="tapi-marquee__track" aria-hidden="true">
     {%- for i in items -%}<span>● {{ i }}</span>{%- endfor -%}
     {%- for i in items -%}<span>● {{ i }}</span>{%- endfor -%}
