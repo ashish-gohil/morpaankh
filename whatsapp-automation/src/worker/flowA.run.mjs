@@ -606,7 +606,8 @@ export async function onCodTimer(orderId, deps) {
   // Same rule: mark the send before anything else can fail. Everything below is
   // bookkeeping the customer never sees, and a throw here used to redeliver the
   // whole record and message them a second time.
-  await patchFlowA(orderId, { step: 'confirm_sent', codConfirmAt: now.toISOString() });
+  // codConfirmLang: resendConfirm compares a late language tap against it.
+  await patchFlowA(orderId, { step: 'confirm_sent', codConfirmAt: now.toISOString(), codConfirmLang: res?.lang || null });
   await soft('tagsAdd:wa-cod-sent', () => deps.clients.shopify.tagsAdd(n.gid, ['wa-cod-sent']), { orderId });
   await tagLang(deps, n, orderId, res);
 
@@ -962,6 +963,15 @@ export async function resendConfirm(orderId, deps, lang) {
   const now = nowOf(deps);
   const st = await getState(orderId);
   if (!st?.flowA?.codConfirmAt) return null; // nothing was sent, so nothing to repeat
+  /*
+   * ALREADY IN THE LANGUAGE THEY CHOSE, so there is nothing to say again.
+   * #1257 on 17 Nov: the picker wait ran out, the confirmation went in English,
+   * the customer tapped English nineteen seconds later, and this sent "we are
+   * still holding your order" right under it. The caller sends the one-line
+   * receipt instead. An order confirmed before codConfirmLang existed has no
+   * stamp and keeps the old behaviour.
+   */
+  if (st.flowA.codConfirmLang && st.flowA.codConfirmLang === lang) return null;
   if (st.class !== 'COD') return null;
   const n = await getNorm(deps, orderId);
   if (!n || !n.verifiedPhone) return null;

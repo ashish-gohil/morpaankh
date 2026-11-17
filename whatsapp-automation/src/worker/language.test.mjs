@@ -1016,6 +1016,26 @@ describe('a late switch does not turn into two reminders', () => {
   });
 
   /*
+   * #1257, 17 Nov 2026. The picker wait ran out, the confirmation went out in
+   * English, and the customer tapped English nineteen seconds later. Nothing
+   * compared the two languages, so the resend fired and "we are still holding
+   * your order" landed right under the confirmation it repeated.
+   */
+  it('a late tap on the language the confirmation already used resends nothing', async () => {
+    const { clients, deps } = setup();
+    await setLang(PHONE, 'en');
+    await A.onCodTimer('12345', deps);
+    const r = await language.onPick(PHONE, 'lang_en', '12345', deps);
+    expect(templateNames(clients.whatsapp)).toEqual(['cod_confirm_v3']);
+    expect(clients.whatsapp.sent.filter((s) => s.type === 'buttons')).toEqual([]);
+    // The tap is still answered, with the one-line receipt.
+    expect(r).toEqual({ replied: 'ack' });
+    expect(clients.whatsapp.sent.at(-1).type).toBe('text');
+    // And the scheduled reminder is left armed: nothing was sent in its place.
+    expect((await getState('12345')).flowA.reminderSentAt).toBeUndefined();
+  });
+
+  /*
    * resendConfirm sends cod_reminder, and onReminder returns early only on
    * reminderSentAt. Without the stamp the scheduled reminder fires hours later
    * and sends the same message a second time.
