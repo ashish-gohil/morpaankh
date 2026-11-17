@@ -236,7 +236,10 @@
         var c = colorsOfIndex[i];
         return c == null || c.indexOf(color) >= 0; // this colour's media, or shared
       });
-      return out.length ? out : allIndices(); // never leave an empty gallery
+      // A colour with one photo (Darpan: ten colours, one photo each, nothing
+      // shared) would leave next/prev nothing to step to, so it gets the whole
+      // gallery and opens on its own photo. Filtering is for colours with several.
+      return out.length > 1 ? out : allIndices();
     }
 
     var visible = allIndices();
