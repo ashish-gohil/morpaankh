@@ -514,7 +514,7 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
          calculatedOrder{
            id
            totalPriceSet{ shopMoney{ amount } }
-           lineItems(first:50){ nodes{ id quantity restockable originalUnitPriceSet{ shopMoney{ amount } } } }
+           lineItems(first:50){ nodes{ id quantity editableQuantity restockable originalUnitPriceSet{ shopMoney{ amount } } } }
            shippingLines{ id title }
          }
          userErrors{ field message }
@@ -532,6 +532,22 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
   // with the edit (on the Order type the same field name is a pre-edit
   // snapshot that does not: see changeLineItemVariant).
   let stagedPaise = paiseOf(calc);
+  /*
+   * A FULFILLED LINE CANNOT TAKE THE PREPAID DISCOUNT. Order #1258, 2026-11-18,
+   * paid after pickup: Shopify reports editableQuantity 0 on a fulfilled line,
+   * so the remove-and-re-add below left the old line in place and stacked a
+   * second copy (staged Rs 2,148 against Rs 1,049 paid); a discount cannot be
+   * added to a line that already has one ("The order has a discount which
+   * prevents applying additional discounts"), and an automatic discount cannot
+   * be removed. The guard caught it, but nothing could ever pass it.
+   *
+   * The owner's rule for that case: the COD fee comes off, and the order is
+   * marked PAID IN FULL, so it reads prepaid everywhere. Shopify's total then
+   * sits above the Razorpay capture by the saving it could not apply; that gap
+   * is returned, written in the staff note, and stored with the conversion, so
+   * the real figure is never lost.
+   */
+  let lineLocked = false;
 
   if (amounts.discountPaise > 0) {
     /*
@@ -562,6 +578,7 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
     if (!calcTop) {
       throw new Error(`convertToPrepaid: no calculated line matches ${top.id}; nothing was changed`);
     }
+    lineLocked = calcTop.editableQuantity != null && calcTop.editableQuantity < (calcTop.quantity || 1);
 
     const addDiscount = async (lineItemId, paise, description) => {
       const r = await graphql(
@@ -582,7 +599,9 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
       stagedPaise = paiseOf(r.orderEditAddLineItemDiscount?.calculatedOrder) || stagedPaise;
     };
 
-    if (!top.discountPaise) {
+    if (lineLocked) {
+      plan.method = 'cod_fee_only_fulfilled';
+    } else if (!top.discountPaise) {
       await addDiscount(calcTop.id, amounts.discountPaise, 'Prepaid offer');
     } else {
       /*
@@ -697,7 +716,9 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
    * price moving between the order and the re-add, which would silently change
    * what the customer owes.
    */
-  if (stagedPaise !== amounts.newTotalPaise) {
+  // Locked: the only staged change is the fee, so the total is known short of
+  // the saving; the gap is reported below rather than refused.
+  if (!lineLocked && stagedPaise !== amounts.newTotalPaise) {
     throw new Error(
       `convertToPrepaid: the staged edit totals ${stagedPaise} but the customer paid ` +
         `${amounts.newTotalPaise}; NOTHING was committed and nothing was marked paid`,
@@ -711,7 +732,15 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
          userErrors{ field message }
        }
      }`,
-    { id: calc.id, note: `WhatsApp prepaid conversion, razorpay ${paymentId || '(no payment id)'}` },
+    {
+      id: calc.id,
+      note:
+        `WhatsApp prepaid conversion, razorpay ${paymentId || '(no payment id)'}` +
+        (lineLocked
+          ? `. Paid ${(amounts.newTotalPaise / 100).toFixed(2)} on Razorpay; the item was already fulfilled, so the ` +
+            `${(amounts.discountPaise / 100).toFixed(2)} prepaid saving could not be applied in Shopify and the order is marked paid in full`
+          : ''),
+    },
   );
   const commitErrs = committed.orderEditCommit?.userErrors || [];
   if (commitErrs.length) throw new Error(`orderEditCommit: ${JSON.stringify(commitErrs)}`);
@@ -722,9 +751,13 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
   const outstandingPaise = Math.round(
     Number(committed.orderEditCommit.order.totalOutstandingSet.shopMoney.amount) * 100,
   );
-  if (outstandingPaise !== amounts.newTotalPaise) {
+  // Locked lines are marked paid above the capture, but ONLY by the one saving
+  // that could not be applied: anything else (a line added, a price changed)
+  // is a real mismatch and must not be settled in full.
+  const expectedOutstanding = amounts.newTotalPaise + (lineLocked ? amounts.discountPaise : 0);
+  if (outstandingPaise !== expectedOutstanding) {
     throw new Error(
-      `convertToPrepaid: outstanding ${outstandingPaise} != expected ${amounts.newTotalPaise} after edit; ` +
+      `convertToPrepaid: outstanding ${outstandingPaise} != expected ${expectedOutstanding} after edit; ` +
         'order edited but NOT marked paid, reconcile by hand',
     );
   }
@@ -745,6 +778,8 @@ async function convertToPrepaid({ order, amounts, paymentId, linkId }) {
     ...plan,
     applied: true,
     outstandingPaise,
+    // Shopify recorded more than Razorpay captured by this much (locked lines only).
+    shopifyOverPaise: outstandingPaise - amounts.newTotalPaise,
     financialStatus: paid.orderMarkAsPaid.order.displayFinancialStatus,
   };
 }

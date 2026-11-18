@@ -479,6 +479,14 @@ export const SESSION = {
       'Order {{order_number}} stays exactly as it is until then.',
   },
 
+  // payment_received for a parcel that was already on its way when the money
+  // came (order #1258): its priority-packing line would be untrue.
+  payment_received_in_transit: {
+    type: 'text',
+    body:
+      'Thank you, {{customer_name}}. Your payment of {{amount_paid}} for order {{order_number}} has come through.\n\n' +
+      'Your parcel is already on its way, and the courier now has it as prepaid, so there is nothing to pay at the door.',
+  },
   payment_received: {
     type: 'text',
     body:

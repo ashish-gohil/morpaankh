@@ -1234,6 +1234,7 @@ export async function onPaymentPaid(orderId, entity, deps) {
       return { mismatch: true };
     }
 
+    let afterPickup = false;
     if (n.delhiveryAwb) {
       const [t] = await deps.clients.courier.track([n.delhiveryAwb]);
       const courierState = mapCourierStatus(t);
@@ -1285,6 +1286,7 @@ export async function onPaymentPaid(orderId, entity, deps) {
         }
         // The proof isCourierEditable is waiting for before it widens.
         log.info('flowA payment: waybill switched to prepaid after pickup', { orderId, state: courierState });
+        afterPickup = true;
       } else if (isCourierEditable(courierState)) {
         // Delhivery's edit-to-prepaid field names are still unverified against
         // a live waybill, so this call can fail for reasons that have nothing
@@ -1384,6 +1386,7 @@ export async function onPaymentPaid(orderId, entity, deps) {
             discountPaise: amt.discountPaise,
             codFeeRemovedPaise: amt.codFeePaise,
             method: conv?.method,
+            shopifyOverPaise: conv?.shopifyOverPaise || 0,
             convertedAt: now.toISOString(),
           }),
         },
@@ -1392,11 +1395,25 @@ export async function onPaymentPaid(orderId, entity, deps) {
     );
     await cancelLinkIfAny(deps, orderId);
     await soft('cancelAllTimers', () => cancelAllTimers(orderId), { orderId });
+    // A fulfilled line could not take the prepaid saving, so Shopify was marked
+    // paid in full above what Razorpay captured (#1258). Said once, with figures.
+    if (conv?.shopifyOverPaise > 0) {
+      await soft('alertPaidInFull', () =>
+        ownerAlert(
+          deps,
+          n.name,
+          `prepaid after fulfilment: marked paid in full in Shopify at ${formatINR(conv.outstandingPaise)}, ` +
+            `Razorpay received ${formatINR(paidPaise ?? amt.newTotalPaise)}. The ${formatINR(conv.shopifyOverPaise)} ` +
+            'prepaid saving could not be applied to a fulfilled item. Courier has nothing to collect',
+        ),
+        { orderId },
+      );
+    }
 
     // Deliberately NOT soft. Telling the customer their money arrived is the
     // point of this handler, so a failure here should redeliver the record. On
     // redelivery the duplicate branch above calls this same guarded step.
-    await notifyPaid(deps, n, orderId, paidPaise ?? amt.newTotalPaise, now);
+    await notifyPaid(deps, n, orderId, paidPaise ?? amt.newTotalPaise, now, afterPickup);
     return { converted: true };
   });
 }
@@ -1483,12 +1500,14 @@ async function refundOnce(deps, orderId, paymentId, amountPaise) {
 }
 
 /** Tell the customer their payment landed. Guarded so a retry cannot repeat it. */
-async function notifyPaid(deps, n, orderId, paidPaise, now) {
+async function notifyPaid(deps, n, orderId, paidPaise, now, afterPickup = false) {
   if (!n.verifiedPhone) return null;
   return runOnce(orderId, 'paid-notify', async () => {
     const vars = { customer_name: lazy((l) => langName(l, n.firstName)), amount_paid: formatINR(paidPaise), order_number: n.name };
     const res = (await windowOpen(n.verifiedPhone, now, RULES.windowSafetyMinutes))
-      ? await sess(deps, n.verifiedPhone, 'payment_received', vars)
+      ? await sess(deps, n.verifiedPhone, afterPickup ? 'payment_received_in_transit' : 'payment_received', vars)
+      // ponytail: a closed window after pickup still gets prepaid_confirmed_v2, whose priority-packing line is
+      // untrue of a parcel already moving; an after-pickup template needs Meta approval, add one if this fires.
       : await tpl(deps, n.verifiedPhone, 'prepaid_confirmed', vars, { orderId: n.numericId });
     // A skipped send is not a send, so it must not be recorded as one.
     if (res?.skipped) throw new Error(`paid notify skipped: ${res.skipped}`);

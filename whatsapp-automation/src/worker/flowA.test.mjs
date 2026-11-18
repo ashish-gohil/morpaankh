@@ -3,7 +3,7 @@ import { config } from '../config.mjs';
 import { _resetMemory, table } from '../store/table.mjs';
 import { getWamidMap } from '../store/maps.mjs';
 import { _resetTimers, _peekTimers } from '../timers/schedule.mjs';
-import { setOptOut, setUndeliverable, parkOffer, getParkedOffer, clearParkedOffer } from '../store/phoneProfile.mjs';
+import { setOptOut, setUndeliverable, parkOffer, getParkedOffer, clearParkedOffer, touchInbound } from '../store/phoneProfile.mjs';
 import { getState, ensureState, patchState } from '../store/orderState.mjs';
 import { makeFakeClients } from '../clients/fakes/index.mjs';
 import { fromISTWall } from '../lib/time.mjs';
@@ -1544,11 +1544,28 @@ describe('Flow A: paid after pickup (#1258)', () => {
 
   it('asks Delhivery to switch the waybill, and converts when it does', async () => {
     const { clients, deps } = inTransit();
+    await touchInbound(PHONE, NOW); // their tap opened the window, as #1258's did
     await A.onPaymentPaid('12345', paid, deps);
+    const msg = said(clients.whatsapp);
+    expect(msg).toMatch(/already on its way/);
+    expect(msg).not.toMatch(/priority/);
     expect(clients.courier.calls.some((c) => c.op === 'editToPrepaid' && c.awb === 'AWB1')).toBe(true);
     expect(clients.shopify.calls.some((c) => c.op === 'convertToPrepaid')).toBe(true);
     expect(clients.razorpay.refunds).toHaveLength(0);
     expect(tagsAdded(clients.shopify)).toContain('PREPAID-CONVERTED');
+  });
+
+  it('a fulfilled line marked paid in full: the owner gets both figures', async () => {
+    const { clients, deps } = inTransit();
+    clients.shopify.convertToPrepaid = async () => ({
+      applied: true, method: 'cod_fee_only_fulfilled', outstandingPaise: 139900, shopifyOverPaise: 5000,
+    });
+    await A.onPaymentPaid('12345', paid, deps);
+    const text = said(clients.whatsapp);
+    expect(text).toContain('1,399'); // what Shopify now says was paid
+    expect(text).toContain('1,349'); // what Razorpay actually received
+    expect(text).toMatch(/nothing to collect/);
+    expect(clients.razorpay.refunds).toHaveLength(0);
   });
 
   it('refunds only when Delhivery refuses, and says so to the customer', async () => {

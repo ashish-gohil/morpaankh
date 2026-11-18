@@ -371,6 +371,12 @@ export const SESSION_HI = {
   },
 
   // prepaid_confirmed_hi_v1's second paragraph, unchanged.
+  payment_received_in_transit: {
+    type: 'text',
+    body:
+      'Thank you {{customer_name}}। Order {{order_number}} के लिए आपका {{amount_paid}} का पेमेंट हमें मिल गया है।\n\n' +
+      'आपका पार्सल रास्ते में है और कूरियर के पास अब यह Prepaid है, इसलिए दरवाज़े पर कुछ नहीं देना है।',
+  },
   payment_received: {
     type: 'text',
     body:

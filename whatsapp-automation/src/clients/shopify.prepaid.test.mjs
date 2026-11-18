@@ -32,7 +32,7 @@ const realShop = config.shopDomain;
  * price Shopify would charge for it today, which is the one thing the sequence
  * cannot control.
  */
-function fakeShopify({ startPaise, lineNetPaise, prices = {}, refuseDiscountOnLine = null }) {
+function fakeShopify({ startPaise, lineNetPaise, prices = {}, refuseDiscountOnLine = null, editableQuantity }) {
   const ops = [];
   let totalPaise = startPaise;
   const money = () => ({ shopMoney: { amount: (totalPaise / 100).toFixed(2) } });
@@ -60,6 +60,7 @@ function fakeShopify({ startPaise, lineNetPaise, prices = {}, refuseDiscountOnLi
                 {
                   id: 'gid://shopify/CalculatedLineItem/111',
                   quantity: 1,
+                  editableQuantity,
                   restockable: true,
                   originalUnitPriceSet: { shopMoney: { amount: '2499.00' } },
                 },
@@ -258,3 +259,48 @@ describe('convertToPrepaid on an order that already carries a discount', () => {
     ).rejects.toThrow(/no variant to re-add/);
   });
 });
+
+/*
+ * Order #1258, 2026-11-18, paid Rs 1,049 after pickup. Its one line was
+ * fulfilled (editableQuantity 0) and carried WELCOME150, so the line could be
+ * neither replaced nor discounted again, and every attempt stopped at the
+ * staged-total guard. The owner's rule: drop the COD fee, mark it paid in full,
+ * and keep the real figure.
+ */
+describe('convertToPrepaid on a line that is already fulfilled (#1258)', () => {
+  const order1258 = {
+    gid: 'gid://shopify/Order/12787454837108',
+    numericId: '12787454837108',
+    lineItems: [
+      { id: 'gid://shopify/LineItem/111', title: 'Khili Dhoop', quantity: 1, unitPaise: 124900, discountPaise: 15000, variantGid: 'gid://shopify/ProductVariant/54758493978996' },
+    ],
+  };
+  const amounts1258 = { discountPaise: 5000, codFeePaise: 5000, newTotalPaise: 104900 };
+
+  it('drops the COD fee and marks it paid in full, never touching the fulfilled line', async () => {
+    const f = fakeShopify({ startPaise: 114900, lineNetPaise: 109900, editableQuantity: 0 });
+    const r = await shopify.convertToPrepaid({ order: order1258, amounts: amounts1258, paymentId: 'pay_U1azTv2Es0iJVv' });
+    expect(f.ops).toEqual(['begin', 'removeShipping', 'commit', 'markPaid']);
+    expect(r).toMatchObject({ method: 'cod_fee_only_fulfilled', outstandingPaise: 109900, shopifyOverPaise: 5000 });
+  });
+
+  it('still refuses to mark paid when the gap is anything but the unapplied saving', async () => {
+    // a line added after the link was made: Rs 600 more than the saving explains
+    const f = fakeShopify({ startPaise: 174900, lineNetPaise: 109900, editableQuantity: 0 });
+    await expect(
+      shopify.convertToPrepaid({ order: order1258, amounts: amounts1258, paymentId: 'pay_1' }),
+    ).rejects.toThrow(/NOT marked paid/);
+    expect(f.ops).not.toContain('markPaid');
+  });
+
+  it('an unfulfilled line still takes the exact route', async () => {
+    const f = fakeShopify({
+      startPaise: 114900, lineNetPaise: 109900, editableQuantity: 1,
+      prices: { 'gid://shopify/ProductVariant/54758493978996': 124900 },
+    });
+    const r = await shopify.convertToPrepaid({ order: order1258, amounts: amounts1258, paymentId: 'pay_1' });
+    expect(f.ops).toContain('removeLine');
+    expect(r.shopifyOverPaise).toBe(0);
+  });
+});
+
