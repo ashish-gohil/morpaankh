@@ -400,6 +400,7 @@
               {%- endfor -%}
             </div>
             <p class="tapi-pdp__stock-note" data-stock-note></p>
+            {% render 'tapi-arrival' %}
           </div>
 
           {%- comment -%} On-PDP size guide. The trigger above is a real link to the
@@ -724,6 +725,7 @@
           <summary><span>Shipping &amp; returns</span><span class="tapi-acc__toggle">+</span></summary>
           <div class="tapi-acc__body">
             <p>Free delivery on prepaid orders{% if section.settings.payment_perks != blank %}. Cash on Delivery available across India, with a delivery fee shown at checkout{% endif %}. If a piece arrives torn, broken or simply wrong, we replace it free within 7 days and cover the courier both ways. Want a different size instead? We exchange it where we have that size, with the delivery both ways on you. Change of mind returns are not accepted, and anything coming back must be unworn with its tags on. <a href="/pages/refund-policy">See full returns</a>.</p>
+            {% render 'tapi-replace-steps' %}
           </div>
         </details>
       </div>
@@ -1054,6 +1056,7 @@
     // button. Shown/hidden with availability; the mobile sticky Buy Now relays here.
     const dynCheckout = sec.querySelector('[data-dynamic-checkout]');
     const stockNote = sec.querySelector('[data-stock-note]');
+    const arrival = sec.querySelector('[data-arrival]');
     const colorLabel = sec.querySelector('[data-color-label]');
     const matrixEl = sec.querySelector('[data-variant-matrix]');
     let VARIANTS = [];
@@ -1132,7 +1135,7 @@
         if (dynCheckout) dynCheckout.hidden = false;
         if (stockNote) stockNote.textContent = (v.inv > 0 && v.inv <= lowStock)
           ? `Selling fast${label ? ' · ' + label : ''}`
-          : 'In stock · ships in 1 to 2 days';
+          : 'In stock';
       } else {
         if (addLabel) addLabel.textContent = 'Sold out';
         if (mobileAdd) { mobileAdd.textContent = 'Sold out'; mobileAdd.disabled = true; mobileAdd.setAttribute('aria-disabled', 'true'); }
@@ -1141,6 +1144,7 @@
         if (dynCheckout) dynCheckout.hidden = true;
         if (stockNote) stockNote.textContent = label ? `Sold out · ${label}` : 'Sold out, restocking soon';
       }
+      if (arrival) arrival.hidden = !available; // no arrival promise on a size we cannot send
       if (mobilePrice && priceText) mobilePrice.textContent = priceText;
 
       // Per-colour media: drive the SHARED gallery (and the full-screen viewer, which

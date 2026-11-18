@@ -1,0 +1,21 @@
+{%- comment -%}
+  The three replacement steps as a section, for the returns page
+  (templates/page.returns.json). Same snippet as the product page, so the two
+  can never say different things.
+{%- endcomment -%}
+<div class="tapi-replace-steps page-width page-width--narrow">
+  <h2 class="tapi-replace-steps__title">{{ section.settings.heading }}</h2>
+  {% render 'tapi-replace-steps' %}
+</div>
+
+{% schema %}
+{
+  "name": "Replacement steps",
+  "tag": "section",
+  "class": "section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "How a replacement works" }
+  ],
+  "presets": [{ "name": "Replacement steps" }]
+}
+{% endschema %}

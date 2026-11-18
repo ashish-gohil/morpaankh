@@ -1,0 +1,47 @@
+{%- comment -%}
+  "Order today, usually arrives 22 to 27 Nov". Gap 1 of
+  docs/competitor-benchmark-2026-11-16.md, on the product page and in the cart.
+
+  The day counts are theme settings (Delivery estimate), approved by the owner
+  on 18 Nov 2026 from 42 delivered orders out of Surat: 90% arrived within 9
+  days of ordering. Liquid prints today's range so there is no layout shift;
+  the script below recounts it from today in India time, because Shopify
+  serves cached pages and a cached range would drift a day.
+
+  Check: node scripts/check-arrival-and-steps.mjs [--render [theme id]]
+{%- endcomment -%}
+{%- if settings.arrival_show and settings.arrival_max_days > settings.arrival_min_days -%}
+  {%- liquid
+    assign now_s = 'now' | date: '%s' | plus: 0
+    assign from_s = settings.arrival_min_days | times: 86400 | plus: now_s
+    assign to_s = settings.arrival_max_days | times: 86400 | plus: now_s
+    assign from_m = from_s | date: '%b'
+    assign to_m = to_s | date: '%b'
+    if from_m == to_m
+      assign from_txt = from_s | date: '%-d'
+    else
+      assign from_txt = from_s | date: '%-d %b'
+    endif
+    assign to_txt = to_s | date: '%-d %b'
+  -%}
+  <p class="tapi-arrival" data-arrival data-min="{{ settings.arrival_min_days }}" data-max="{{ settings.arrival_max_days }}">
+    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M1.5 5h10v9h-10zM11.5 8h3.5l2.5 3v3h-6zM5 16.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM14.5 16.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+    <span>Order today, usually arrives <strong data-arrival-range>{{ from_txt }} to {{ to_txt }}</strong></span>
+  </p>
+  <script>
+    (function () {
+      var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      var p = {};
+      new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric', day: 'numeric' })
+        .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
+      var today = Date.UTC(+p.year, +p.month - 1, +p.day);
+      document.querySelectorAll('[data-arrival]').forEach(function (el) {
+        var a = new Date(today + el.dataset.min * 864e5), b = new Date(today + el.dataset.max * 864e5);
+        var same = a.getUTCMonth() === b.getUTCMonth();
+        var t = a.getUTCDate() + (same ? '' : ' ' + M[a.getUTCMonth()]) + ' to ' + b.getUTCDate() + ' ' + M[b.getUTCMonth()];
+        var r = el.querySelector('[data-arrival-range]');
+        if (r && r.textContent !== t) r.textContent = t;
+      });
+    })();
+  </script>
+{%- endif -%}

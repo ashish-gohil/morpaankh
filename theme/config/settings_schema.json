@@ -1764,4 +1764,13 @@
       }
     ]
   }
+  ,{
+    "name": "Delivery estimate",
+    "settings": [
+      { "type": "paragraph", "content": "Shows \"Order today, usually arrives 22 to 27 Nov\" on the product page and in the cart, counted in days from today. Set 18 Nov 2026 from 42 delivered orders: 90% arrived within 9 days of ordering. Re-measure before changing." },
+      { "type": "checkbox", "id": "arrival_show", "label": "Show the arrival dates", "default": true },
+      { "type": "range", "id": "arrival_min_days", "label": "Earliest, days after ordering", "min": 1, "max": 15, "step": 1, "default": 4 },
+      { "type": "range", "id": "arrival_max_days", "label": "Latest, days after ordering", "min": 2, "max": 20, "step": 1, "default": 9 }
+    ]
+  }
 ]

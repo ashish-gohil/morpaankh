@@ -1,0 +1,30 @@
+{%- comment -%}
+  How a replacement works, in three steps. Gap 6 of
+  docs/competitor-benchmark-2026-11-16.md, on the product page (Shipping &
+  returns) and on the returns page. Wording confirmed by the owner on 18 Nov
+  2026: the service books the return pickup and the replacement together, so
+  step 3 says the replacement goes out at the same time.
+
+  Who pays, and what counts as our mistake, stays on the returns page. This
+  only says what happens, in order.
+{%- endcomment -%}
+<ol class="tapi-steps" aria-label="How a replacement works">
+  <li class="tapi-steps__item">
+    <span class="tapi-steps__n" aria-hidden="true">1</span>
+    <span class="tapi-steps__copy">
+      {%- if settings.social_whatsapp_link != blank -%}
+        <a href="{{ settings.social_whatsapp_link }}" target="_blank" rel="noopener">Message us on WhatsApp</a>
+      {%- else -%}
+        Message us on WhatsApp
+      {%- endif %} within 7 days of delivery, with a photo of the piece.
+    </span>
+  </li>
+  <li class="tapi-steps__item">
+    <span class="tapi-steps__n" aria-hidden="true">2</span>
+    <span class="tapi-steps__copy">We book the pickup from your address. Unworn, unwashed, tags on.</span>
+  </li>
+  <li class="tapi-steps__item">
+    <span class="tapi-steps__n" aria-hidden="true">3</span>
+    <span class="tapi-steps__copy">Your replacement is sent out at the same time.</span>
+  </li>
+</ol>

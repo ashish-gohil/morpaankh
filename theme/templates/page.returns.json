@@ -1,0 +1,21 @@
+{
+  "sections": {
+    "main": {
+      "type": "main-page",
+      "settings": {
+        "padding_top": 28,
+        "padding_bottom": 0
+      }
+    },
+    "steps": {
+      "type": "tapi-replace-steps",
+      "settings": {
+        "heading": "How a replacement works"
+      }
+    }
+  },
+  "order": [
+    "main",
+    "steps"
+  ]
+}

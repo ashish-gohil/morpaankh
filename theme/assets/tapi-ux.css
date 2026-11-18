@@ -435,3 +435,43 @@
 .tapi-collection-tiles__grid::-webkit-scrollbar-thumb,
 .tapi-rv__grid::-webkit-scrollbar-thumb,
 .tapi-watchbuy__rail::-webkit-scrollbar-thumb { background: rgba(44, 40, 38, 0.3) !important; border-radius: 4px !important; }
+
+/* Delivery estimate (snippets/tapi-arrival.liquid), product page + cart. */
+.tapi-arrival {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  margin: var(--space-xs) 0 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--mor-charcoal);
+}
+.tapi-arrival[hidden] { display: none; }
+.tapi-arrival svg { flex: 0 0 auto; margin-top: 2px; color: var(--mor-gold-deep); }
+.tapi-arrival strong { font-weight: 600; }
+
+/* How a replacement works (snippets/tapi-replace-steps.liquid). */
+.tapi-steps {
+  list-style: none;
+  margin: var(--space-sm) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-sm);
+}
+.tapi-steps__item { display: flex; align-items: flex-start; gap: var(--space-sm); }
+.tapi-steps__n {
+  flex: 0 0 auto;
+  width: var(--space-lg);
+  height: var(--space-lg);
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--mor-charcoal);
+  border: 1px solid var(--mor-gold-deep);
+}
+.tapi-steps__copy { font-size: var(--fs-sm); line-height: 1.5; padding-top: 2px; }
+.tapi-replace-steps { padding-bottom: var(--section-pad-sm); }
+.tapi-replace-steps__title { font-size: var(--fs-lg); margin: 0; }

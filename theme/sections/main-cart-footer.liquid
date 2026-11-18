@@ -142,6 +142,8 @@
           {%- endcase -%}
         {% endfor %}
 
+        {%- if cart != empty -%}{% render 'tapi-arrival' %}{%- endif -%}
+
         {%- if section.settings.show_assurance -%}
           <ul class="tapi-cart-assure" role="list">
             {%- if section.settings.assure_1 != blank -%}
