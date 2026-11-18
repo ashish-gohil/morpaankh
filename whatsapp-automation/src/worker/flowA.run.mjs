@@ -14,7 +14,7 @@ import { lazy, str, langName } from '../../messages/lang.mjs';
 import { classify } from '../domain/classify.mjs';
 import { computeAmounts } from '../domain/amounts.mjs';
 import { flowAEligible, excludeFromAll } from '../domain/eligibility.mjs';
-import { mapCourierStatus, isCourierEditable, isBeforePickup } from '../domain/courier-status.mjs';
+import { mapCourierStatus, isCourierEditable, isBeforePickup, canSwitchAfterPickup } from '../domain/courier-status.mjs';
 import { formatINR } from '../lib/money.mjs';
 import { addMinutes, addHours, deferPastQuietHours, formatIST } from '../lib/time.mjs';
 import { randomToken } from '../lib/ids.mjs';
@@ -63,8 +63,8 @@ async function cancelAllTimers(orderId) {
  * Flow A was never stopped for that order. Tidying up a link is never worth
  * failing the work it belongs to.
  */
-async function cancelLinkIfAny(deps, orderId) {
-  const s = await getSide(orderId, 'paylink');
+export async function cancelLinkIfAny(deps, orderId) {
+  const s = await currentPaylink(orderId);
   if (!s?.linkId) return null;
   return soft('cancelPaymentLink', () => deps.clients.razorpay.cancelLink(s.linkId), { orderId, linkId: s.linkId });
 }
@@ -89,9 +89,21 @@ async function cancelLinkIfAny(deps, orderId) {
  * offer costs a nudge, allowing one costs a double charge.
  */
 async function payable(deps, n) {
-  if (!n?.delhiveryAwb) return true;
+  const c = await courierNow(deps, n);
+  return c === null || isCourierEditable(c);
+}
+
+/** Where the parcel is now: null with no waybill, UNKNOWN when unreadable. */
+async function courierNow(deps, n) {
+  if (!n?.delhiveryAwb) return null;
   const [t] = await deps.clients.courier.track([n.delhiveryAwb]);
-  return !!t && isCourierEditable(mapCourierStatus(t));
+  return t ? mapCourierStatus(t) : 'UNKNOWN';
+}
+
+/** The order's link if it still has more than the renewal margin to live. */
+async function liveLink(orderId, now) {
+  const l = await currentPaylink(orderId);
+  return l?.expiresAt && l.expiresAt * 1000 - now.getTime() > PAYLINK_RENEW_MARGIN_MS ? l : null;
 }
 
 /*
@@ -116,6 +128,20 @@ const PAYLINK_MAX_LINKS = 3;
 const PAYLINK_RENEW_MARGIN_MS = 15 * 60 * 1000;
 
 const paylinkAction = (seq) => (seq ? `paylink:${seq}` : 'paylink');
+
+/**
+ * The order's live link, wherever its sequence put it.
+ *
+ * Since 0c21ab9 (2026-11-06) new links live at paylink:1..3, and three readers
+ * still asked for the bare 'paylink' slot, which only pre-sequence orders
+ * hold. So cancelling after a conversion, a cancel or a stop found nothing and
+ * left the link payable, the conversion recorded no link id, and a refused
+ * offer was parked with no expiry. Order #1258's link was paylink:1.
+ */
+export async function currentPaylink(orderId, st) {
+  const seq = (st || (await getState(orderId)))?.flowA?.paylinkSeq || 0;
+  return getSide(orderId, paylinkAction(seq));
+}
 
 /** Create (or reuse) the payment link + pay token. Null when no offer is valid. */
 async function ensurePaymentLink(deps, n, amt, now) {
@@ -154,7 +180,7 @@ async function ensurePaymentLink(deps, n, amt, now) {
   const orderId = n.numericId;
   const st = await getState(orderId);
   const seq = st?.flowA?.paylinkSeq || 0;
-  const open = await getSide(orderId, paylinkAction(seq));
+  const open = await currentPaylink(orderId, st);
   const leftMs = open?.expiresAt ? open.expiresAt * 1000 - now.getTime() : 0;
   if (open && leftMs > PAYLINK_RENEW_MARGIN_MS) return open;
 
@@ -719,9 +745,10 @@ function tapState(n, st) {
  */
 async function tapGate(deps, n, st) {
   const state = tapState(n, st);
-  if (state === 'cancelled' || state === 'paid') return { state, payable: false };
-  const ok = await payable(deps, n);
-  return { state: ok ? 'open' : 'shipped', payable: ok };
+  if (state === 'cancelled' || state === 'paid') return { state, payable: false, courier: null };
+  const courier = await courierNow(deps, n);
+  const ok = courier === null || isCourierEditable(courier);
+  return { state: ok ? 'open' : 'shipped', payable: ok, courier };
 }
 
 /*
@@ -774,7 +801,7 @@ export async function onPayOnline(orderId, deps) {
   const n = await getNorm(deps, orderId);
   if (!n) return;
   await touchInbound(n.verifiedPhone, now);
-  const { state } = await tapGate(deps, n, await getState(orderId));
+  const { state, courier } = await tapGate(deps, n, await getState(orderId));
   if (state === 'cancelled' || state === 'paid') {
     return closedReply(deps, n, state === 'cancelled' ? 'order_closed' : 'already_paid');
   }
@@ -789,6 +816,18 @@ export async function onPayOnline(orderId, deps) {
    * pay_at_door says what happened and what to have ready.
    */
   if (state === 'shipped') {
+    /*
+     * LEFT, BUT THE LINK IT ALREADY HAS STILL LIVES. The owner's rule after
+     * order #1258 (2026-11-18): a parcel on its way can still be paid for
+     * until its link expires, 24 hours from creation, and the waybill is
+     * switched to prepaid when the money lands. That link is handed back as
+     * it is. No new one is made after pickup, so the 24 hours really are the
+     * limit, and nothing is offered once the courier can no longer switch it.
+     */
+    const live = canSwitchAfterPickup(courier) ? await liveLink(orderId, now) : null;
+    if (live) {
+      return sess(deps, n.verifiedPhone, 'pay_online_in_transit', offerVars(n, computeAmounts(n, RULES), now, live), { url: payUrl(live) });
+    }
     return sess(deps, n.verifiedPhone, 'pay_at_door', {
       customer_name: lazy((l) => langName(l, n.firstName)),
       order_number: n.name,
@@ -1152,18 +1191,7 @@ export async function onPaymentPaid(orderId, entity, deps) {
     }
 
     if (n.cancelledAt || cls !== 'COD') {
-      const r = await refundOnce(deps, orderId, paymentId, paidPaise ?? 0);
-      // refundOnce returns null when there is no usable payment id. Sending the
-      // refund message anyway told the customer their money was on its way back
-      // when nothing had been refunded, which is the one lie this service must
-      // never tell. No refund, no message: the owner gets it instead.
-      if (!r) {
-        await ownerAlert(deps, n.name, 'URGENT: payment received on an order that is no longer eligible, but it could NOT be refunded automatically. Refund this by hand in Razorpay');
-        return { refundFailed: true };
-      }
-      await notifyRefund(deps, n, orderId, paidPaise, now);
-      await ownerAlert(deps, n.name, 'payment received but order no longer eligible, refunded');
-      return { refunded: true };
+      return refundPayment(deps, n, orderId, paymentId, paidPaise ?? 0, now, 'payment received but order no longer eligible');
     }
 
     const amt = computeAmounts(n, RULES);
@@ -1220,7 +1248,44 @@ export async function onPaymentPaid(orderId, entity, deps) {
       if (!t || courierState === 'UNKNOWN') {
         throw new Error(`payment received but the courier status for ${n.delhiveryAwb} could not be read, refusing to decide`);
       }
-      if (isCourierEditable(courierState)) {
+      if (canSwitchAfterPickup(courierState)) {
+        /*
+         * PAID AFTER PICKUP: ASK BEFORE REFUNDING. Order #1258, 2026-11-18,
+         * paid Rs 1,049 while In Transit. This branch did not exist, so it went
+         * straight to a refund, the refund bounced on a Razorpay balance of
+         * Rs 1,024, and the order, the waybill and the customer were all left
+         * exactly as they were. The owner wanted what the customer wanted:
+         * prepaid, and the courier told.
+         *
+         * Not soft(): the three outcomes need different endings.
+         *   switched   -> carry on and convert, same as a manifested parcel
+         *   refused    -> the waybill is still COD, so refunding is the only
+         *                 way the customer does not pay twice
+         *   unverified -> Delhivery did not refuse but still reads COD. Neither
+         *                 a refund nor a conversion is safe on that, so the
+         *                 money is held for the owner to decide
+         */
+        const edit = await runOnce(orderId, 'courier-prepaid-edit', async () => {
+          await deps.clients.courier.editToPrepaid(n.delhiveryAwb);
+          return { edited: true, afterPickup: courierState };
+        }).catch((e) => e);
+        if (edit instanceof Error) {
+          const paid = paidPaise ?? amt.newTotalPaise;
+          if (edit.unverified) {
+            log.error('flowA payment: prepaid edit after pickup not confirmed by the waybill', { orderId, err: edit.message });
+            return holdPayment(
+              deps, n, orderId, paid, paymentId,
+              `Paid after pickup (${courierState}). Delhivery accepted the switch to prepaid but the waybill still reads ` +
+                'cash on delivery. Check it in Delhivery One: if it now reads prepaid, record the payment in Shopify; ' +
+                'if not, refund it, or the courier collects it a second time',
+            );
+          }
+          log.warn('flowA payment: Delhivery refused the prepaid edit after pickup', { orderId, state: courierState, err: edit.message });
+          return refundPayment(deps, n, orderId, paymentId, paid, now, `paid online after pickup (${courierState}) and Delhivery refused the switch to prepaid`);
+        }
+        // The proof isCourierEditable is waiting for before it widens.
+        log.info('flowA payment: waybill switched to prepaid after pickup', { orderId, state: courierState });
+      } else if (isCourierEditable(courierState)) {
         // Delhivery's edit-to-prepaid field names are still unverified against
         // a live waybill, so this call can fail for reasons that have nothing
         // to do with the customer. Letting it throw parked a real payment in
@@ -1250,14 +1315,7 @@ export async function onPaymentPaid(orderId, entity, deps) {
           );
         }
       } else {
-        const r = await refundOnce(deps, orderId, paymentId, paidPaise ?? amt.newTotalPaise);
-        if (!r) {
-          await ownerAlert(deps, n.name, 'URGENT: paid online but the courier is past editing AND the refund could not be issued automatically. Refund this by hand in Razorpay before dispatch');
-          return { refundFailed: true };
-        }
-        await notifyRefund(deps, n, orderId, paidPaise, now);
-        await ownerAlert(deps, n.name, 'payment received but courier not editable, refunded');
-        return { refunded: true };
+        return refundPayment(deps, n, orderId, paymentId, paidPaise ?? amt.newTotalPaise, now, `payment received but the courier is past editing (${courierState})`);
       }
     } else {
       // No AWB yet: remember to edit the shipment to prepaid once it exists.
@@ -1269,7 +1327,7 @@ export async function onPaymentPaid(orderId, entity, deps) {
       await patchFlowA(orderId, { pendingCourierPrepaid: true });
     }
 
-    const linkId = (await getSide(orderId, 'paylink'))?.linkId;
+    const linkId = (await currentPaylink(orderId))?.linkId;
     /*
      * THE MONEY IS ALREADY OURS BY THIS POINT, so a failure here cannot be
      * silent.
@@ -1294,32 +1352,10 @@ export async function onPaymentPaid(orderId, entity, deps) {
     const conv = await runOnce(orderId, 'convert-prepaid', () =>
       deps.clients.shopify.convertToPrepaid({ order: n, amounts: amt, paymentId, linkId }),
     ).catch(async (e) => {
-      const paid = formatINR(paidPaise ?? amt.newTotalPaise);
-      await soft('paymentHeldMsg', () =>
-        runOnce(orderId, 'payment-held-msg', async () => {
-          await sess(deps, n.verifiedPhone, 'payment_received_checking', {
-            customer_name: lazy((l) => langName(l, n.firstName)),
-            order_number: n.name,
-            amount_paid: paid,
-          });
-          return { sent: true };
-        }),
-        { orderId },
-      );
-      await soft('tagsAdd:payment-unapplied', () =>
-        deps.clients.shopify.tagsAdd(n.gid, ['wa-payment-unapplied']), { orderId });
-      await soft('alertConversionFailed', () =>
-        runOnce(orderId, 'alert-convert-failed', async () => {
-          await ownerAlert(
-            deps,
-            n.name,
-            `URGENT: ${paid} received online (razorpay ${paymentId || 'no payment id'}) but Shopify could NOT be ` +
-              'updated, so the order still reads unpaid cash on delivery. Record the payment by hand and check the ' +
-              'waybill before dispatch, or the courier will collect it a second time',
-          );
-          return { alerted: true };
-        }),
-        { orderId },
+      await holdPayment(
+        deps, n, orderId, paidPaise ?? amt.newTotalPaise, paymentId,
+        'Shopify could NOT be updated, so the order still reads unpaid cash on delivery. Record the payment by hand ' +
+          'and check the waybill before dispatch, or the courier will collect it a second time',
       );
       throw e;
     });
@@ -1363,6 +1399,72 @@ export async function onPaymentPaid(orderId, entity, deps) {
     await notifyPaid(deps, n, orderId, paidPaise ?? amt.newTotalPaise, now);
     return { converted: true };
   });
+}
+
+/**
+ * Money we have, on an order that cannot take it, given back once.
+ *
+ * A refund that FAILS is not the end of it. Order #1258, 2026-11-18: Razorpay
+ * refused for want of balance (Rs 1,024 held, Rs 1,049 to return), the throw
+ * went straight out, five retries and the DLQ followed, and in 24 minutes the
+ * customer heard nothing and the owner got a stack trace. The waybill was still
+ * cash on delivery, so they were set to pay twice. Now the customer is told
+ * their money arrived and is being checked, the order is tagged, and the owner
+ * gets the amount, the payment id and what happens if nobody acts. Then it
+ * rethrows: a later retry may find the balance, and a second refund cannot
+ * happen because refundOnce is runOnce-guarded and Razorpay refuses to return
+ * more than was captured.
+ */
+async function refundPayment(deps, n, orderId, paymentId, paise, now, why) {
+  const r = await refundOnce(deps, orderId, paymentId, paise).catch(async (e) => {
+    await holdPayment(
+      deps, n, orderId, paise, paymentId,
+      `${why}. The automatic refund FAILED (${e.description || e.message}). Refund it by hand in Razorpay, ` +
+        'or the customer pays twice: the courier still collects cash on delivery',
+    );
+    throw e;
+  });
+  // refundOnce returns null when there is no usable payment id. Sending the
+  // refund message anyway told the customer their money was on its way back
+  // when nothing had been refunded, which is the one lie this service must
+  // never tell. No refund, no refund message: the owner gets it instead.
+  if (!r) {
+    await ownerAlert(deps, n.name, `URGENT: ${why}, but it could NOT be refunded automatically (no payment id). Refund this by hand in Razorpay`);
+    return { refundFailed: true };
+  }
+  await notifyRefund(deps, n, orderId, paise, now);
+  await ownerAlert(deps, n.name, `${why}, refunded ${formatINR(paise)}`);
+  return { refunded: true };
+}
+
+/**
+ * Money arrived and we cannot apply it or give it back on our own. Say so to
+ * both people who need to know, once each however often SQS retries: the
+ * customer that it arrived and is being checked (true), the owner the figure,
+ * the payment id and what to do. Tagged so it is findable in Shopify.
+ */
+async function holdPayment(deps, n, orderId, paise, paymentId, ownerText) {
+  const paid = formatINR(paise);
+  await soft('paymentHeldMsg', () =>
+    runOnce(orderId, 'payment-held-msg', async () => {
+      await sess(deps, n.verifiedPhone, 'payment_received_checking', {
+        customer_name: lazy((l) => langName(l, n.firstName)),
+        order_number: n.name,
+        amount_paid: paid,
+      });
+      return { sent: true };
+    }),
+    { orderId },
+  );
+  await soft('tagsAdd:payment-unapplied', () => deps.clients.shopify.tagsAdd(n.gid, ['wa-payment-unapplied']), { orderId });
+  await soft('alertPaymentHeld', () =>
+    runOnce(orderId, 'alert-payment-held', async () => {
+      await ownerAlert(deps, n.name, `URGENT: ${paid} received online (razorpay ${paymentId || 'no payment id'}). ${ownerText}`);
+      return { alerted: true };
+    }),
+    { orderId },
+  );
+  return { held: true };
 }
 
 /**

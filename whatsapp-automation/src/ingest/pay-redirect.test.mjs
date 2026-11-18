@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { _resetMemory } from '../store/table.mjs';
 import { setPayTokenMap } from '../store/maps.mjs';
-import { ensureState, patchFlowA } from '../store/orderState.mjs';
+import { ensureState, patchFlowA, patchState } from '../store/orderState.mjs';
 import { handler } from './pay-redirect.mjs';
 
 const LIVE = Math.floor(Date.now() / 1000) + 3600;
@@ -68,5 +68,50 @@ describe('an over-long token renders the expired page, not a 500', () => {
     const res = await get('A'.repeat(3000));
     expect(res.statusCode).toBe(200);
     expect(res.body).toMatch(/expired|no longer/i);
+  });
+});
+
+/*
+ * The owner's rule after order #1258 (2026-11-18): a parcel on its way can
+ * still be paid for while its link lives, and the waybill is switched on
+ * payment. Once the courier can no longer switch it, the link must not take
+ * money that could only be refunded.
+ */
+describe('pay redirect once the parcel has left', () => {
+  it('still pays a parcel in transit while its link lives (#1258)', async () => {
+    await setPayTokenMap('tok', { orderId: '12345', url: 'https://rzp.io/x', expiresAt: LIVE });
+    for (const courierStatus of ['IN_TRANSIT', 'PENDING']) {
+      await patchState('12345', { courierStatus });
+      expect((await get('tok')).statusCode, courierStatus).toBe(302);
+    }
+  });
+
+  it('but not past its 24 hours, in transit or not', async () => {
+    await setPayTokenMap('tok', { orderId: '12345', url: 'https://rzp.io/x', expiresAt: DEAD });
+    await patchState('12345', { courierStatus: 'IN_TRANSIT' });
+    expect((await get('tok')).body).toMatch(/expired/i);
+  });
+
+  it('will not take money once the courier can no longer switch it', async () => {
+    await setPayTokenMap('tok', { orderId: '12345', url: 'https://rzp.io/x', expiresAt: LIVE });
+    await patchState('12345', { courierStatus: 'OUT_FOR_DELIVERY' });
+    const r = await get('tok');
+    expect(r.statusCode).toBe(200);
+    expect(r.body).toMatch(/already with the courier/);
+    expect(r.body).toMatch(/at delivery/);
+  });
+
+  it('closes for every state past switching, and for one it cannot read', async () => {
+    await setPayTokenMap('tok', { orderId: '12345', url: 'https://rzp.io/x', expiresAt: LIVE });
+    for (const courierStatus of ['PICKED_UP', 'OUT_FOR_DELIVERY', 'NDR', 'DELIVERED', 'RTO_INITIATED', 'LOST', 'UNKNOWN']) {
+      await patchState('12345', { courierStatus });
+      expect((await get('tok')).statusCode, courierStatus).toBe(200);
+    }
+  });
+
+  it('still pays a parcel that is only booked, which the courier can still switch', async () => {
+    await setPayTokenMap('tok', { orderId: '12345', url: 'https://rzp.io/x', expiresAt: LIVE });
+    await patchState('12345', { courierStatus: 'MANIFESTED' });
+    expect((await get('tok')).statusCode).toBe(302);
   });
 });

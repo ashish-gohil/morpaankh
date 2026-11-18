@@ -8,7 +8,7 @@ const NEXT_ACTION_SAMPLE = 'has its pickup booked, the new parcel is not booked 
 import { trackActiveShipments } from './track-active.mjs';
 import { _resetMemory, table } from '../store/table.mjs';
 import { setAwbMap } from '../store/maps.mjs';
-import { getState } from '../store/orderState.mjs';
+import { getState, patchFlowA, runOnce } from '../store/orderState.mjs';
 import { mapCourierStatus } from '../domain/courier-status.mjs';
 import { _drainQueue } from '../queue.mjs';
 import { makeFakeClients } from '../clients/fakes/index.mjs';
@@ -142,6 +142,56 @@ describe('trackActiveShipments', () => {
   beforeEach(() => {
     _resetMemory();
     _drainQueue();
+  });
+
+  /*
+   * The owner's rule after order #1258 (2026-11-18): in transit stays payable
+   * for the link's 24 hours, and the waybill is switched on payment. Once the
+   * courier can no longer switch it, the link closes at Razorpay too, and it is
+   * the link the order holds (paylink:1), not the bare slot.
+   */
+  describe('closes the payment link once the courier can no longer switch it', () => {
+    const withLink = async (flowA = {}) => {
+      await setAwbMap('AWB1', '777');
+      await runOnce('777', 'paylink:1', async () => ({ linkId: 'plink_live', url: 'https://rzp.io/x' }));
+      await patchFlowA('777', { paylinkSeq: 1, ...flowA });
+    };
+
+    it('cancels the open link when the parcel goes out for delivery', async () => {
+      await withLink();
+      const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'Dispatched', statusType: 'UD' } } } });
+      await trackActiveShipments(clients);
+      expect(clients.razorpay.cancelled).toEqual(['plink_live']);
+    });
+
+    it('keeps it open while the parcel is in transit (#1258)', async () => {
+      await withLink();
+      const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'In Transit', statusType: 'UD' } } } });
+      await trackActiveShipments(clients);
+      expect(clients.razorpay.cancelled).toEqual([]);
+    });
+
+    it('leaves it alone while the parcel is only booked', async () => {
+      await withLink();
+      const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'Manifested', statusType: 'UD' } } } });
+      await trackActiveShipments(clients);
+      expect(clients.razorpay.cancelled).toEqual([]);
+    });
+
+    it('does nothing on an order already converted to prepaid', async () => {
+      await withLink({ convertedAt: '2026-11-18T09:00:00Z' });
+      const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'Dispatched', statusType: 'UD' } } } });
+      await trackActiveShipments(clients);
+      expect(clients.razorpay.cancelled).toEqual([]);
+    });
+
+    it('still records the status when Razorpay refuses the cancel', async () => {
+      await withLink();
+      const clients = makeFakeClients({ courier: { statuses: { AWB1: { status: 'Dispatched', statusType: 'UD' } } } });
+      clients.razorpay.cancelLink = async () => { throw new Error('payment link cannot be cancelled'); };
+      await trackActiveShipments(clients);
+      expect((await getState('777')).courierStatus).toBe('OUT_FOR_DELIVERY');
+    });
   });
 
   it('enqueues on a status change and drops terminal shipments from the GSI', async () => {

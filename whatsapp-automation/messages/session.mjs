@@ -317,6 +317,22 @@ export const SESSION = {
    * pickup, so the switch genuinely cannot happen, and the useful thing to
    * give them is the amount to have ready.
    */
+  /*
+   * Pay online tapped after the parcel left, while its link still lives. Not
+   * pay_online_offer: "packed first and dispatched on priority" and the gift
+   * line are both untrue of a parcel already on its way. And it promises only
+   * what happens: we ASK the courier, and prepaid_refund covers a refusal.
+   */
+  pay_online_in_transit: {
+    type: 'cta_url',
+    body:
+      'Here it is, {{customer_name}}. Order {{order_number}} is already on its way, and you can still pay ' +
+      'online until {{valid_until}}.\n\n' +
+      '*You pay {{new_total}}* instead of {{order_total}}\n' +
+      '*{{saving}} stays with you*\n\n' +
+      'Once it is paid, we ask the courier to switch it to prepaid and confirm here.',
+    ctaText: 'Pay {{new_total}}',
+  },
   pay_at_door: {
     type: 'text',
     body:

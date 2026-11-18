@@ -312,6 +312,10 @@ describe('courier.ndrStatus', () => {
  * status "Failure" as DATA that ndrAction reads per waybill; throwing on that
  * would break the confirmation above.
  */
+const trackReply = (orderType, cod) => ({
+  ShipmentData: [{ Shipment: { AWB: '59152210002166', OrderType: orderType, CODAmount: cod, Status: { Status: 'In Transit', StatusType: 'UD' } } }],
+});
+
 describe('/api/p/edit refuses with HTTP 200 and an XML body', () => {
   const xml = (status, error = '') =>
     '<?xml version="1.0" encoding="utf-8"?>\n<root>' +
@@ -325,8 +329,11 @@ describe('/api/p/edit refuses with HTTP 200 and an XML body', () => {
     text: async () => body,
   });
 
+  // GET is the read-back editToPrepaid does after an accepted edit: a waybill
+  // that now reads prepaid with nothing to collect.
   const serveXml = (body) => {
     vi.stubGlobal('fetch', async (url, init) => {
+      if ((init?.method || 'GET') === 'GET') return reply(trackReply('Pre-paid', 0));
       posts.push({ url: String(url), method: init.method, body: JSON.parse(init.body) });
       return xmlReply(body);
     });
@@ -375,3 +382,57 @@ describe('/api/p/edit refuses with HTTP 200 and an XML body', () => {
     await expect(courier.ndrStatus(UPL)).resolves.toMatchObject({ status: 'Failure' });
   });
 });
+
+/*
+ * Order #1258 (2026-11-18) made editToPrepaid the step that decides between
+ * converting a paid order and refunding it, and it has never been seen to work
+ * on a live waybill. So it reads the waybill back: an edit Delhivery did not
+ * refuse but did not apply would otherwise leave the courier collecting cash
+ * from a customer who has already paid.
+ */
+describe('editToPrepaid reads the waybill back before saying yes', () => {
+  const serve = (readBack, editBody = '<root><status>Success</status></root>') =>
+    vi.stubGlobal('fetch', async (url, init) => {
+      if ((init?.method || 'GET') === 'GET') {
+        gets.push({ url: String(url) });
+        return reply(readBack);
+      }
+      posts.push({ url: String(url), body: JSON.parse(init.body) });
+      return { ok: true, status: 200, json: async () => { throw new SyntaxError('xml'); }, text: async () => editBody };
+    });
+
+  it('confirms when the waybill now reads prepaid with nothing to collect', async () => {
+    serve(trackReply('Pre-paid', 0));
+    await expect(courier.editToPrepaid('59152210002166')).resolves.toMatchObject({ ok: true });
+    expect(posts[0].body).toMatchObject({ waybill: '59152210002166', pt: 'Pre-paid', cod: 0 });
+    expect(gets[0].url).toContain('waybill=59152210002166');
+  });
+
+  it('throws, marked unverified, when it still reads COD with the amount to collect', async () => {
+    serve(trackReply('COD', 1149)); // #1258's waybill as Delhivery reads it today
+    const e = await courier.editToPrepaid('59152210002166').catch((x) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e.unverified).toBe(true);
+    expect(e.message).toMatch(/1149/);
+  });
+
+  it('takes no amount at all as unverified, never as prepaid', async () => {
+    serve(trackReply('Pre-paid', undefined));
+    await expect(courier.editToPrepaid('59152210002166')).rejects.toMatchObject({ unverified: true });
+  });
+
+  it('a refusal stays a refusal: thrown, and not marked unverified', async () => {
+    serve(trackReply('COD', 1149), '<root><error>Package in non editable status</error></root>');
+    const e = await courier.editToPrepaid('59152210002166').catch((x) => x);
+    expect(e.message).toMatch(/non editable/);
+    expect(e.unverified).toBeUndefined();
+    expect(gets).toHaveLength(0);
+  });
+
+  it('track carries what the courier will collect', async () => {
+    serve(trackReply('COD', 1149));
+    const [t] = await courier.track(['59152210002166']);
+    expect(t).toMatchObject({ orderType: 'COD', codAmount: 1149 });
+  });
+});
+

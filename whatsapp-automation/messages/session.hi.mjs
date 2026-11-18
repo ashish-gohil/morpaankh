@@ -236,6 +236,16 @@ export const SESSION_HI = {
   },
   // No "यह बदल नहीं सकता" without the reason, and no apology either: the
   // useful thing here is the amount to keep ready.
+  pay_online_in_transit: {
+    type: 'cta_url',
+    body:
+      'यह लीजिए {{customer_name}}। Order {{order_number}} रास्ते में है, और आप {{valid_until}} तक ' +
+      'ऑनलाइन पेमेंट कर सकते हैं।\n\n' +
+      '*आप {{new_total}} देंगे*, {{order_total}} नहीं\n' +
+      '*{{saving}} आपके पास रहेंगे*\n\n' +
+      'पेमेंट होते ही हम कूरियर से इसे प्रीपेड करने को कहेंगे और यहीं बताएँगे।',
+    ctaText: '{{new_total}} दें',
+  },
   pay_at_door: {
     type: 'text',
     body:

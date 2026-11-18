@@ -219,6 +219,7 @@ export const STR = {
     payExpired: 'This payment link has expired. Please reply on WhatsApp and we will help you.',
     payAlreadyPaid: 'This order is already paid, so there is nothing more to pay. Reply on WhatsApp if anything looks wrong.',
     payClosed: 'This order is no longer open for payment. Please reply on WhatsApp and we will help you.',
+    payShipped: 'This order is already with the courier, so it can no longer be paid online. Please pay the amount at delivery, or reply on WhatsApp if you need help.',
   },
 
   hi: {
@@ -301,6 +302,7 @@ export const STR = {
     payExpired: 'यह पेमेंट लिंक बंद हो गया है। कृपया WhatsApp पर जवाब दें, हम मदद करेंगे।',
     payAlreadyPaid: 'इस Order का पेमेंट हो चुका है, अब कुछ नहीं देना है। अगर कुछ गड़बड़ लगे तो WhatsApp पर बताएँ।',
     payClosed: 'इस Order पर अब पेमेंट नहीं लिया जा सकता। कृपया WhatsApp पर जवाब दें, हम मदद करेंगे।',
+    payShipped: 'यह Order कूरियर के पास पहुँच चुका है, इसलिए अब ऑनलाइन पेमेंट नहीं हो सकता। कृपया डिलीवरी के समय पेमेंट करें, या मदद के लिए WhatsApp पर जवाब दें।',
   },
 };
 

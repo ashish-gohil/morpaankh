@@ -13,7 +13,7 @@ import { decodePayload, verifyToken } from '../lib/ids.mjs';
 import { hasTag } from '../domain/order.mjs';
 import { mapCourierStatus } from '../domain/courier-status.mjs';
 import { getSecrets } from '../secrets.mjs';
-import { getState, runOnce, updateMessageStatus, patchFlowA, getSide } from '../store/orderState.mjs';
+import { getState, runOnce, updateMessageStatus, patchFlowA } from '../store/orderState.mjs';
 import { getAwbMap, getWamidMap } from '../store/maps.mjs';
 import {
   isOptedOut, setOptOut, touchInbound, setUndeliverable, clearUndeliverable, clearMarketing,
@@ -783,7 +783,7 @@ async function onWaStatus(m) {
     });
     const ph = st.recipient_id ? `+${st.recipient_id}` : stateRow?.verifiedPhone;
     if (map.key === 'prepaid_offer' && ph) {
-      const link = await getSide(map.orderId, 'paylink');
+      const link = await flowA.currentPaylink(map.orderId);
       await soft('parkOffer', () => parkOffer(ph, map.orderId, link?.expiresAt ? link.expiresAt * 1000 : null), {
         orderId: map.orderId,
       });

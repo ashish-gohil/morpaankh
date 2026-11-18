@@ -148,6 +148,10 @@ async function req(method, path, body, { idempotent = false } = {}) {
   }, { idempotent });
 }
 
+/** Positive evidence only: a missing amount or type is not "prepaid". */
+export const readsPrepaid = (t) =>
+  t?.codAmount != null && t.codAmount !== '' && Number(t.codAmount) === 0 && !/^cod$/i.test(String(t.orderType ?? '').trim());
+
 export const courier = {
   // Reads are safe (no DRY_RUN gate). TODO(Phase 7): confirm path + max waybills/call (default 25).
   async track(awbs) {
@@ -174,6 +178,10 @@ export const courier = {
          * StatusCode (EOD-38 delivered, RD-AC return accepted, X-* movement).
          */
         statusCode: st.StatusCode,
+        // What the courier will collect at the door. editToPrepaid reads these
+        // back, because a 200 from /api/p/edit is not proof the waybill changed.
+        orderType: sh.OrderType,
+        codAmount: sh.CODAmount,
       };
     });
   },
@@ -185,6 +193,25 @@ export const courier = {
       return { ok: true, skipped: 'dry_run' };
     }
     await req('POST', '/api/p/edit', { waybill: awb, pt: 'Pre-paid', cod: 0 });
+    /*
+     * READ IT BACK before saying yes, the way ndrAction confirms its request.
+     *
+     * This write has never been seen to work on a live waybill, and the edit
+     * answering without an <error> is not proof the courier will stop asking
+     * for cash. If it still reads COD, or carries an amount to collect, the
+     * customer would pay twice at the door. That is thrown as `unverified`:
+     * Delhivery did not refuse, so the caller must not treat it as a refusal
+     * and refund a payment whose waybill may in fact have changed.
+     */
+    const [t] = await courier.track([awb]);
+    if (!readsPrepaid(t)) {
+      const e = new Error(
+        `Delhivery accepted the prepaid edit for ${awb} but the waybill still reads ` +
+          `${t?.orderType ?? 'unknown'} with ${t?.codAmount ?? 'an unknown amount'} to collect`,
+      );
+      /** @type {any} */ (e).unverified = true;
+      throw e;
+    }
     return { ok: true };
   },
 

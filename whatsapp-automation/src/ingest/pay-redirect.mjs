@@ -12,6 +12,7 @@
 import { table } from '../store/table.mjs';
 import { getState } from '../store/orderState.mjs';
 import { hasTag } from '../domain/order.mjs';
+import { isCourierEditable, canSwitchAfterPickup } from '../domain/courier-status.mjs';
 import { log } from '../log.mjs';
 import { pathToken } from '../lib/ids.mjs';
 import { langFor } from '../store/phoneProfile.mjs';
@@ -81,6 +82,21 @@ export const handler = async (event) => {
   if (st?.flowA?.step === 'stopped' || hasTag(st?.tags || [], 'wa-cancelled')) {
     log.info('pay redirect: order is closed', { orderId: map.orderId });
     return html(payPage(lang, 'payClosed'));
+  }
+
+  /*
+   * PAST THE POINT THE COURIER CAN SWITCH IT, the link must not take money.
+   *
+   * A parcel that has merely left is fine: the owner's rule (2026-11-18, after
+   * order #1258) is that the link stays payable for its own 24 hours and the
+   * waybill is switched to prepaid when the money lands. Out for delivery,
+   * delivered, returning or lost cannot be switched, so a payment there could
+   * only ever be refunded. courierStatus is what the hourly poller last saw;
+   * the payment handler re-reads the courier and refunds if it is too late.
+   */
+  if (st?.courierStatus && !isCourierEditable(st.courierStatus) && !canSwitchAfterPickup(st.courierStatus)) {
+    log.info('pay redirect: parcel already with the courier', { orderId: map.orderId, courierStatus: st.courierStatus });
+    return html(payPage(lang, 'payShipped'));
   }
 
   log.info('pay redirect', { orderId: map.orderId });

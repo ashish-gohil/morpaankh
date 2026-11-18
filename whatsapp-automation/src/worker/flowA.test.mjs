@@ -216,20 +216,8 @@ describe('Flow A payment edge cases', () => {
     expect(clients.shopify.calls.some((c) => c.op === 'convertToPrepaid')).toBe(true);
   });
 
-  /*
-   * F3. IN_TRANSIT and PENDING used to count as editable, and Delhivery
-   * refuses /api/p/edit after pickup. The edit failed, the order was converted
-   * anyway, and the waybill stayed COD, so the courier collected the money a
-   * second time at the door. A refund is the only honest ending here.
-   */
-  it('a parcel already picked up -> refunds, and never claims the waybill was changed', async () => {
-    const order = codOrder({ fulfillments: [{ status: 'SUCCESS', trackingInfo: [{ number: 'AWB1', company: 'Delhivery' }] }] });
-    const { clients, deps } = setup(order, { statuses: { AWB1: { status: 'In Transit', statusType: 'UD' } } });
-    await A.onPaymentPaid('12345', { id: 'plink_1', payment_id: 'pay_1', amount_paid: 134900 }, deps);
-    expect(clients.courier.calls.some((c) => c.op === 'editToPrepaid')).toBe(false);
-    expect(clients.shopify.calls.some((c) => c.op === 'convertToPrepaid')).toBe(false);
-    expect(clients.razorpay.refunds).toHaveLength(1);
-  });
+  // F3 (a parcel paid for after pickup) now lives in 'Flow A: paid after pickup
+  // (#1258)' below: it asks Delhivery first and refunds only on a refusal.
 });
 
 describe('Flow A exclusions + guards', () => {
@@ -1534,3 +1522,168 @@ describe('Flow A reconciles what was paid against what the order needs', () => {
     expect(said).not.toContain('is paid');
   });
 });
+
+/*
+ * ORDER #1258, 2026-11-18. Picked up 13:42 (In Transit), paid Rs 1,049 online
+ * at 15:23. The handler refunded without asking Delhivery, Razorpay refused the
+ * refund for want of balance (Rs 1,024 held), and five retries later the event
+ * sat in the DLQ with the order still COD, the waybill still COD, and the
+ * customer told nothing: set to pay twice at the door.
+ */
+describe('Flow A: paid after pickup (#1258)', () => {
+  const paid = { id: 'plink_1', payment_id: 'pay_1', amount_paid: 134900 };
+  const inTransit = () =>
+    setup(
+      codOrder({ fulfillments: [{ status: 'SUCCESS', trackingInfo: [{ number: 'AWB1', company: 'Delhivery' }] }] }),
+      { statuses: { AWB1: { status: 'In Transit', statusType: 'UD', instructions: 'Shipment picked up', statusCode: 'X-PPOM' } } },
+    );
+  const said = (wa) => wa.sent.map((x) => `${x.body || ''} ${JSON.stringify(x.components || '')}`).join(' | ');
+  beforeEach(() => {
+    config.ownerAlertPhones = ['+919999999999'];
+  });
+
+  it('asks Delhivery to switch the waybill, and converts when it does', async () => {
+    const { clients, deps } = inTransit();
+    await A.onPaymentPaid('12345', paid, deps);
+    expect(clients.courier.calls.some((c) => c.op === 'editToPrepaid' && c.awb === 'AWB1')).toBe(true);
+    expect(clients.shopify.calls.some((c) => c.op === 'convertToPrepaid')).toBe(true);
+    expect(clients.razorpay.refunds).toHaveLength(0);
+    expect(tagsAdded(clients.shopify)).toContain('PREPAID-CONVERTED');
+  });
+
+  it('refunds only when Delhivery refuses, and says so to the customer', async () => {
+    const { clients, deps } = inTransit();
+    clients.courier.editToPrepaid = async () => { throw new Error('Package in non editable status'); };
+    await A.onPaymentPaid('12345', paid, deps);
+    expect(clients.razorpay.refunds).toEqual([expect.objectContaining({ paymentId: 'pay_1', amountPaise: 134900 })]);
+    expect(clients.shopify.calls.some((c) => c.op === 'convertToPrepaid')).toBe(false);
+    expect(clients.whatsapp.sent.some((x) => (x.name || '').startsWith('prepaid_refund') || /on its way back/.test(x.body || ''))).toBe(true);
+  });
+
+  it('neither refunds nor converts when Delhivery accepted but the waybill still reads COD', async () => {
+    const { clients, deps } = inTransit();
+    clients.courier.editToPrepaid = async () => {
+      throw Object.assign(new Error('waybill still reads COD with 1499 to collect'), { unverified: true });
+    };
+    await expect(A.onPaymentPaid('12345', paid, deps)).resolves.not.toThrow();
+    expect(clients.razorpay.refunds).toHaveLength(0);
+    expect(clients.shopify.calls.some((c) => c.op === 'convertToPrepaid')).toBe(false);
+    expect(tagsAdded(clients.shopify)).toContain('wa-payment-unapplied');
+    const text = said(clients.whatsapp);
+    expect(text).toContain('Our team is checking');
+    expect(text).toMatch(/Delhivery One/);
+  });
+
+  it('when the refund itself fails: tells the customer, flags the order, tells the owner, then lets SQS retry', async () => {
+    const { clients, deps } = inTransit();
+    clients.courier.editToPrepaid = async () => { throw new Error('Package in non editable status'); };
+    clients.razorpay.refund = async () => {
+      throw Object.assign(new Error('razorpay POST /payments/pay_1/refund failed: not enough balance'), {
+        status: 400,
+        description: 'Your account does not have enough balance to carry out the refund operation.',
+      });
+    };
+    await expect(A.onPaymentPaid('12345', paid, deps)).rejects.toThrow(/balance/);
+    const text = said(clients.whatsapp);
+    expect(text).toContain('Our team is checking'); // the customer: true, and not silence
+    expect(text).toContain('1,349'); // the figure
+    expect(text).toContain('pay_1'); // the payment to refund by hand
+    expect(text).toMatch(/pays twice/); // what happens if nobody acts
+    expect(tagsAdded(clients.shopify)).toContain('wa-payment-unapplied');
+    // never a refund message for a refund that did not happen
+    expect(text).not.toMatch(/on its way back/);
+    expect(names(clients.whatsapp).some((n) => n.startsWith('prepaid_refund'))).toBe(false);
+  });
+
+  it('says it once however many times SQS retries, and refunds once when the money is there', async () => {
+    const { clients, deps } = inTransit();
+    clients.courier.editToPrepaid = async () => { throw new Error('Package in non editable status'); };
+    const real = clients.razorpay.refund;
+    clients.razorpay.refund = async () => { throw Object.assign(new Error('not enough balance'), { status: 400 }); };
+    for (let i = 0; i < 3; i += 1) await A.onPaymentPaid('12345', paid, deps).catch(() => {});
+    const checking = clients.whatsapp.sent.filter((x) => /Our team is checking/.test(x.body || ''));
+    const alerts = clients.whatsapp.sent.filter((x) => x.name && x.name.startsWith('ops_alert'));
+    expect(checking).toHaveLength(1);
+    expect(alerts).toHaveLength(1);
+
+    clients.razorpay.refund = real; // the balance came in
+    await A.onPaymentPaid('12345', paid, deps);
+    await A.onPaymentPaid('12345', paid, deps); // and a duplicate webhook after it
+    expect(clients.razorpay.refunds).toHaveLength(1);
+  });
+
+  /*
+   * The owner's rule: the link the customer already has stays good for its 24
+   * hours after the parcel leaves, so a Pay online tap hands it back. No new
+   * link after pickup, and nothing once the courier can no longer switch it.
+   */
+  describe('Pay online tapped after the parcel left', () => {
+    const later = (hours) => new Date(NOW.getTime() + hours * 3600 * 1000);
+    const linkThenShip = async (status, hours) => {
+      const { clients, deps } = setup();
+      await A.onCodTimer('12345', deps);
+      await A.onConfirm('12345', deps); // the link is made here, before any waybill
+      clients.shopify.seed(codOrder({ fulfillments: [{ status: 'SUCCESS', trackingInfo: [{ number: 'AWB1', company: 'Delhivery' }] }] }));
+      clients.courier.setStatus('AWB1', { status, statusType: 'UD' });
+      clients.whatsapp.sent.length = 0;
+      await A.onPayOnline('12345', { ...deps, now: later(hours) });
+      return clients;
+    };
+
+    it('hands back the live link, with no promise of priority dispatch', async () => {
+      const clients = await linkThenShip('In Transit', 4);
+      const msg = clients.whatsapp.sent.at(-1);
+      expect(msg.body).toMatch(/already on its way/);
+      expect(msg.body).not.toMatch(/priority|gift/i);
+      expect(clients.razorpay.links).toHaveLength(1); // the same link, nothing new minted
+      expect(JSON.stringify(msg)).toMatch(/\/p\//);
+    });
+
+    it('says pay at the door once that link has expired, and makes no new one', async () => {
+      const clients = await linkThenShip('In Transit', 25);
+      expect(clients.whatsapp.sent.at(-1).body).toMatch(/no longer switch to online payment/);
+      expect(clients.razorpay.links).toHaveLength(1);
+    });
+
+    it('says pay at the door once it is out for delivery, link or not', async () => {
+      const clients = await linkThenShip('Out for delivery', 4);
+      expect(clients.whatsapp.sent.at(-1).body).toMatch(/no longer switch to online payment/);
+    });
+  });
+
+  it('out for delivery is not asked: the rider already holds a cash amount', async () => {
+    const { clients, deps } = setup(
+      codOrder({ fulfillments: [{ status: 'SUCCESS', trackingInfo: [{ number: 'AWB1', company: 'Delhivery' }] }] }),
+      { statuses: { AWB1: { status: 'Out for delivery', statusType: 'UD' } } },
+    );
+    await A.onPaymentPaid('12345', paid, deps);
+    expect(clients.courier.calls.some((c) => c.op === 'editToPrepaid')).toBe(false);
+    expect(clients.razorpay.refunds).toHaveLength(1);
+  });
+});
+
+/*
+ * Since 6 Nov links live at paylink:1..3, and three readers still asked for the
+ * bare 'paylink' slot. #1258's link was paylink:1.
+ */
+describe('Flow A finds the link it actually made', () => {
+  it('cancels the numbered link after a conversion and records its id', async () => {
+    const { clients, deps } = setup();
+    await A.onCodTimer('12345', deps);
+    await A.onConfirm('12345', deps);
+    const made = clients.razorpay.links[0].id;
+    await A.onPaymentPaid('12345', { id: made, payment_id: 'pay_1', amount_paid: 134900 }, deps);
+    expect(clients.razorpay.cancelled).toContain(made);
+    const conv = clients.shopify.calls.find((c) => c.op === 'convertToPrepaid');
+    expect(conv.linkId ?? conv.args?.linkId ?? JSON.stringify(conv)).toContain(made);
+  });
+
+  it('cancels it when Flow A stops', async () => {
+    const { clients, deps } = setup();
+    await A.onCodTimer('12345', deps);
+    await A.onConfirm('12345', deps);
+    await A.onStop('12345', deps);
+    expect(clients.razorpay.cancelled).toContain(clients.razorpay.links[0].id);
+  });
+});
+

@@ -133,3 +133,22 @@ export function isCourierEditable(state) {
 export function isBeforePickup(state) {
   return state === 'MANIFESTED';
 }
+
+/**
+ * Worth ASKING Delhivery to switch to prepaid, once the money has already come.
+ *
+ * A different question from isCourierEditable, which decides whether we OFFER
+ * online payment and stays MANIFESTED only until a switch after pickup has been
+ * seen to work. Once a customer has paid, the only alternative to asking is a
+ * refund, so asking is free: Delhivery refuses (the client throws, we refund)
+ * or switches it (the client reads the waybill back first). Order #1258 paid
+ * while In Transit on 2026-11-18 and was refunded without anyone asking.
+ *
+ * The refusal list recorded in courier.mjs is Dispatched, Picked Up,
+ * Collected, Delivered, LOST, RTO and DTO. A forward parcel moving between hubs
+ * reads In Transit or Pending, which is not on it. Out for delivery stays out:
+ * the rider is already carrying the cash amount.
+ */
+export function canSwitchAfterPickup(state) {
+  return state === 'IN_TRANSIT' || state === 'PENDING';
+}

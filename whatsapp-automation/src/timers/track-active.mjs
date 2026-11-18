@@ -7,7 +7,9 @@
 import { realClients } from '../clients/index.mjs';
 import { table } from '../store/table.mjs';
 import { getState, patchState } from '../store/orderState.mjs';
-import { mapCourierStatus } from '../domain/courier-status.mjs';
+import { mapCourierStatus, isCourierEditable, canSwitchAfterPickup } from '../domain/courier-status.mjs';
+import { cancelLinkIfAny } from '../worker/flowA.run.mjs';
+import { soft } from '../lib/resilience.mjs';
 import { enqueue } from '../queue.mjs';
 import { log } from '../log.mjs';
 
@@ -85,6 +87,20 @@ export async function trackActiveShipments(clients = realClients) {
         courierStatus: state,
         courierStatusAt: new Date(r.statusDateTime || Date.now()).toISOString(),
       });
+      /*
+       * TOO LATE TO SWITCH, SO THE PAYMENT LINK CLOSES AT RAZORPAY TOO.
+       *
+       * In transit is still payable (the owner's rule after order #1258: the
+       * link lives its 24 hours and the waybill is switched on payment). Out for
+       * delivery and after cannot be switched, and /p/ refusing is not enough
+       * on its own: the rzp.io link behind it stays payable to anyone holding
+       * the raw URL, the owner forwarding it by hand included. Once per change
+       * of state, never on a converted order, and soft: Razorpay refuses to
+       * cancel a link that is paid or expired, and both are normal here.
+       */
+      if (!isCourierEditable(state) && !canSwitchAfterPickup(state) && st?.flowA?.paylinkSeq && !st.flowA.convertedAt) {
+        await soft('closePaylinkAfterPickup', () => cancelLinkIfAny({ clients }, map.orderId), { orderId: map.orderId, state });
+      }
       if (ACTIONABLE.includes(state)) {
         /*
          * EVERY field mapCourierStatus reads, not just `status`. The worker
