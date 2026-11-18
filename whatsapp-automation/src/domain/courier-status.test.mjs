@@ -4,7 +4,7 @@
  * its DELIVERED straight into flowB.onDelivered.
  */
 import { describe, it, expect } from 'vitest';
-import { mapCourierStatus, isCourierEditable, isBeforePickup } from './courier-status.mjs';
+import { mapCourierStatus, isCourierEditable, isBeforePickup, courierTime } from './courier-status.mjs';
 
 const map = (status, statusType) => mapCourierStatus({ status, statusType });
 
@@ -220,5 +220,18 @@ describe('a shipment the courier never collected', () => {
 
   it('still reads a real pickup as PICKED_UP', () => {
     expect(mapCourierStatus({ status: 'Picked Up', statusType: 'UD', statusCode: 'X-UCI' })).toBe('PICKED_UP');
+  });
+});
+
+describe('courierTime: Delhivery stamps are India time', () => {
+  it('a zone-less stamp is read as IST, not UTC', () => {
+    expect(new Date(courierTime('2026-11-18T13:42:00')).toISOString()).toBe('2026-11-18T08:12:00.000Z');
+    expect(new Date(courierTime('2026-11-18 13:42:00.123')).toISOString()).toBe('2026-11-18T08:12:00.123Z');
+  });
+  it('a zoned or empty stamp passes through', () => {
+    expect(courierTime('2026-11-18T08:12:00Z')).toBe('2026-11-18T08:12:00Z');
+    expect(courierTime('2026-11-18T13:42:00+05:30')).toBe('2026-11-18T13:42:00+05:30');
+    expect(courierTime(undefined)).toBe(undefined);
+    expect(courierTime('')).toBe('');
   });
 });

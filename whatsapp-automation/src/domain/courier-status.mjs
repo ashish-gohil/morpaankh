@@ -152,3 +152,14 @@ export function isBeforePickup(state) {
 export function canSwitchAfterPickup(state) {
   return state === 'IN_TRANSIT' || state === 'PENDING';
 }
+
+/**
+ * Delhivery stamps its times in India wall time with no zone ("2026-11-18T13:42:00").
+ * Lambda runs in UTC, so new Date() read them 5.5 hours late and every
+ * delivered/attempt time we stored ran ahead. Anything already zoned passes through.
+ */
+export function courierTime(v) {
+  if (!v) return v;
+  const s = String(v).trim().replace(' ', 'T');
+  return /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s}+05:30`;
+}

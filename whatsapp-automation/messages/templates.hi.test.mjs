@@ -57,7 +57,7 @@ describe('every customer key has Hindi, and no owner key does', () => {
     // send.mjs reaches NO_PRICE[key] || LEGACY[key] when there is no product
     // photo or no prepaid price. Hindi needs a twin for the same keys, and the
     // IMAGE-header ones are the keys that can hit it.
-    const want = ['cart_final', 'cart_recovery', 'cart_reminder', 'cart_reminder_two', 'cod_confirm', 'cod_reminder', 'order_confirmed', 'subscriber_offer'];
+    const want = ['cart_final', 'cart_recovery', 'cart_reminder', 'cart_reminder_two', 'cod_confirm', 'cod_reminder', 'order_confirmed', 'prepaid_confirmed', 'subscriber_offer'];
     expect(Object.keys(PLAIN_HI).sort()).toEqual(want);
   });
 });

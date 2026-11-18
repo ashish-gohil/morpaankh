@@ -8,6 +8,7 @@ import { makeIngest } from './base.mjs';
 import { verifySharedSecret } from '../lib/signature.mjs';
 import { getAwbMap, markDelhiveryPush } from '../store/maps.mjs';
 import { log } from '../log.mjs';
+import { courierTime } from '../domain/courier-status.mjs';
 
 // Header name agreed with Delhivery (OPEN, confirm at Phase 7).
 const SECRET_HEADER = 'x-delhivery-token';
@@ -46,7 +47,8 @@ export const delhiveryIngest = {
     for (const sh of shipmentsOf(body)) {
       const awb = sh.AWB || sh.Waybill || sh.waybill;
       const status = sh.Status?.Status || sh.status;
-      const at = sh.Status?.StatusDateTime || sh.StatusDateTime || '';
+      const rawAt = sh.Status?.StatusDateTime || sh.StatusDateTime || '';
+      const at = courierTime(rawAt);
       if (!awb) continue;
       let groupId = `awb:${awb}`;
       try {
@@ -61,7 +63,7 @@ export const delhiveryIngest = {
       out.push({
         message: { kind: 'delhivery', awb: String(awb), status, at, shipment: sh },
         groupId,
-        dedupId: `dl-${awb}-${status}-${at}`,
+        dedupId: `dl-${awb}-${status}-${rawAt}`,
       });
     }
     /*

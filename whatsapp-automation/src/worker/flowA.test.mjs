@@ -1555,6 +1555,13 @@ describe('Flow A: paid after pickup (#1258)', () => {
     expect(tagsAdded(clients.shopify)).toContain('PREPAID-CONVERTED');
   });
 
+  it('with the chat window closed, confirms with the template that promises no priority packing', async () => {
+    const { clients, deps } = inTransit(); // no inbound touch: the 24h window is shut
+    await A.onPaymentPaid('12345', paid, deps);
+    const sent = names(clients.whatsapp).filter((n) => n.startsWith('prepaid_confirmed'));
+    expect(sent).toEqual(['prepaid_confirmed_v1']);
+  });
+
   it('a fulfilled line marked paid in full: the owner gets both figures', async () => {
     const { clients, deps } = inTransit();
     clients.shopify.convertToPrepaid = async () => ({

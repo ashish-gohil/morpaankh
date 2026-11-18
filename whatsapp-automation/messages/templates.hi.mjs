@@ -497,6 +497,20 @@ export const PLAIN_HI = {
     ],
   },
 
+  // English twin is LEGACY prepaid_confirmed_v1: a payment after pickup must not
+  // promise priority packing, so send.mjs is asked for the plain version there.
+  prepaid_confirmed: {
+    name: 'prepaid_confirmed_plain_hi_v1',
+    language: 'hi',
+    category: 'UTILITY',
+    body:
+      'Hello {{customer_name}},\n' +
+      'धन्यवाद। Order {{order_number}} के लिए आपका {{amount_paid}} का पेमेंट हमें मिल गया है।\n\n' +
+      'यह Order अब पूरा Prepaid है, इसलिए दरवाज़े पर कुछ नहीं देना है।',
+    examples: TEMPLATES_HI.prepaid_confirmed.examples,
+    buttons: [],
+  },
+
   order_confirmed: {
     name: 'order_confirmed_plain_hi_v1',
     language: 'hi',

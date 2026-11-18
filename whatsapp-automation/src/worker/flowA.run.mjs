@@ -1506,9 +1506,9 @@ async function notifyPaid(deps, n, orderId, paidPaise, now, afterPickup = false)
     const vars = { customer_name: lazy((l) => langName(l, n.firstName)), amount_paid: formatINR(paidPaise), order_number: n.name };
     const res = (await windowOpen(n.verifiedPhone, now, RULES.windowSafetyMinutes))
       ? await sess(deps, n.verifiedPhone, afterPickup ? 'payment_received_in_transit' : 'payment_received', vars)
-      // ponytail: a closed window after pickup still gets prepaid_confirmed_v2, whose priority-packing line is
-      // untrue of a parcel already moving; an after-pickup template needs Meta approval, add one if this fires.
-      : await tpl(deps, n.verifiedPhone, 'prepaid_confirmed', vars, { orderId: n.numericId });
+      // After pickup the v2 line "packed and dispatched on priority" is untrue, so ask for the plain
+      // version: LEGACY prepaid_confirmed_v1 in English, prepaid_confirmed_plain_hi_v1 in Hindi.
+      : await tpl(deps, n.verifiedPhone, 'prepaid_confirmed', vars, { orderId: n.numericId, preferLegacy: afterPickup });
     // A skipped send is not a send, so it must not be recorded as one.
     if (res?.skipped) throw new Error(`paid notify skipped: ${res.skipped}`);
     return { sent: true };

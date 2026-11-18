@@ -42,6 +42,7 @@ import { deadline, TIMEOUT_MS } from '../lib/timeout.mjs';
 import { getSecrets } from '../secrets.mjs';
 import { log, metric } from '../log.mjs';
 import { withRetry } from '../lib/resilience.mjs';
+import { courierTime } from '../domain/courier-status.mjs';
 
 /*
  * EXPORTED, and the other two Delhivery clients import it. Each used to carry
@@ -165,7 +166,7 @@ export const courier = {
         awb: sh.AWB,
         status: st.Status,
         statusType: st.StatusType,
-        statusDateTime: st.StatusDateTime,
+        statusDateTime: courierTime(st.StatusDateTime),
         instructions: st.Instructions,
         /*
          * Status.StatusCode, NOT Shipment.NSLCode.
