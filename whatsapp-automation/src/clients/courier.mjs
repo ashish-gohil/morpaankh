@@ -348,3 +348,43 @@ export const courier = {
     };
   },
 };
+
+/*
+ * PINCODE LOOKUP FOR THE STOREFRONT'S DELIVERY CARD (/pin/{pin}).
+ *
+ * Two read-only calls in parallel: serviceability (pin-codes) and Delhivery's
+ * expected transit days from the Surat location (expected_tat, surface, B2C).
+ * One attempt each on a short deadline, because a shopper is waiting and the
+ * card falls back to the general range. No CourierError metric: that one feeds
+ * the alarm for the order flows, and a shopper's lookup is not one of them.
+ *
+ * The TAT is trusted because it was checked on 2026-11-19 against 40 delivered
+ * orders: pickup-to-delivery landed within one day of it for 34, mostly a day
+ * early. An "Embargo" remark is Delhivery's temporary stop on a pincode.
+ */
+export const ORIGIN_PIN = '395010'; // the Surat location, Shopify locations 2026-11-19
+
+export async function pinInfo(pin) {
+  const headers = await authHeaders();
+  const get = async (path) => {
+    const res = await fetch(`${BASE()}${path}`, { headers, ...deadline(4000) });
+    if (!res.ok) throw new Error(`delhivery ${path.split('?')[0]} ${res.status}`);
+    return res.json();
+  };
+  const [codes, tat] = await Promise.all([
+    get(`/c/api/pin-codes/json/?filter_codes=${pin}`),
+    get(`/api/dc/expected_tat?origin_pin=${ORIGIN_PIN}&destination_pin=${pin}&mot=S&pdt=B2C`).catch(() => null),
+  ]);
+  const pc = codes?.delivery_codes?.[0]?.postal_code;
+  const yes = (v) => String(v ?? '').trim().toUpperCase() === 'Y';
+  if (!pc || /embargo/i.test(String(pc.remarks || '')) || !(yes(pc.pre_paid) || yes(pc.cod))) return { serviceable: false };
+  const days = Number(tat?.data?.tat);
+  return {
+    serviceable: true,
+    cod: yes(pc.cod),
+    oda: yes(pc.is_oda),
+    district: String(pc.district || pc.city || '').slice(0, 60),
+    state: String(pc.state_code || '').slice(0, 4),
+    tatDays: Number.isInteger(days) && days > 0 && days < 30 ? days : null,
+  };
+}

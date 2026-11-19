@@ -365,6 +365,22 @@ class WaAutomationStack extends cdk.Stack {
       logGroup: wRedirectLogs,
     });
     const onboardingFn = makeFn('onboarding', 'src/ingest/onboarding.handler');
+    /*
+     * The delivery card's pincode check (GET /pin/{pin}). Public like
+     * cart-offer, but it needs the Delhivery token, so it is its own function
+     * with the secret and NOTHING else: no table, no queue. Its log group is
+     * created here, with retention, for the same reason as cart-redirect's.
+     */
+    const pinLogs = new logs.LogGroup(this, 'PinLogs', {
+      logGroupName: '/aws/lambda/wa-pin',
+      retention: logs.RetentionDays.THREE_MONTHS,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const pinFn = makeFn('pin', 'src/ingest/pin.handler', {
+      logGroup: pinLogs,
+      timeout: Duration.seconds(10),
+      env: { SUBSCRIBE_ORIGINS: 'http://127.0.0.1:9292 http://localhost:9292' },
+    });
     // The storefront signup popup's save endpoint. Public and unsigned (a browser
     // cannot hold an HMAC secret), so it defends itself: origin allowlist, honeypot,
     // per-IP rate limit. No reserved concurrency for the same reason as the worker
@@ -483,6 +499,7 @@ class WaAutomationStack extends cdk.Stack {
        */
       if (fn !== cartCaptureFn && fn !== wRedirectFn) secret.grantRead(fn);
     }
+    secret.grantRead(pinFn);
     for (const fn of Object.values(ingest)) queue.grantSendMessages(fn);
     // worker + flow-capable fns create/delete one-time schedules and pass the role
     for (const fn of [worker, pollFn, reconcileFn]) {
@@ -619,6 +636,7 @@ class WaAutomationStack extends cdk.Stack {
     route('/cart-capture', [HttpMethod.POST, HttpMethod.OPTIONS], cartCaptureFn);
     // The storefront's countdown banner. Same function: public, and no secret.
     route('/cart-offer/{code}', [HttpMethod.GET], cartCaptureFn);
+    route('/pin/{pin}', [HttpMethod.GET], pinFn);
 
     /*
      * PER-ROUTE THROTTLING, IN FRONT OF LAMBDA.
@@ -664,6 +682,7 @@ class WaAutomationStack extends cdk.Stack {
       'GET /r/{token}': limit(10, 20),
       'GET /w/{token}': limit(10, 20),
       'GET /cart-offer/{code}': limit(5, 10),
+      'GET /pin/{pin}': limit(5, 10),
     });
     for (const child of api.node.findAll()) {
       if (child.node?.defaultChild?.cfnResourceType === 'AWS::ApiGatewayV2::Route') {
