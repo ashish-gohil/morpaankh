@@ -334,7 +334,13 @@ export async function onFirst(checkoutId, deps) {
    */
   if (isCapturedId(checkoutId)) {
     const row = await getCapture(checkoutId);
-    if (row?.verifiedBy !== 'checkout-webhook' && !(await shopifyVouchesFor(deps, phone, now))) {
+    /*
+     * 'owner' rows are written by hand from COD King's own abandoned-checkout
+     * report (owner, 2026-11-19), with AWS credentials. The public endpoint
+     * cannot set verifiedBy at all, so this is no way in for a stranger.
+     */
+    const trusted = row?.verifiedBy === 'checkout-webhook' || row?.verifiedBy === 'owner';
+    if (!trusted && !(await shopifyVouchesFor(deps, phone, now))) {
       log.warn('cart: capture nobody vouches for, not sending', { checkoutId, phone: maskPhone(phone) });
       metric('CartUnverifiedCapture', 1);
       return setOutcome(checkoutId, 'unverified-capture');

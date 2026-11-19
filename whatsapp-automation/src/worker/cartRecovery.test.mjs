@@ -12,7 +12,7 @@ import { makeFakeClients } from '../clients/fakes/index.mjs';
 import { fromISTWall } from '../lib/time.mjs';
 import { setOptOut, setUndeliverable, touchInbound, markMarketing, canSendMarketing } from '../store/phoneProfile.mjs';
 import { getRec, getPhoneLock, lockPhone, getCartLinkMap, getParked } from '../store/cartRecovery.mjs';
-import { putCapture } from '../store/cartCapture.mjs';
+import { getCapture, putCapture } from '../store/cartCapture.mjs';
 import * as R from './cartRecovery.run.mjs';
 
 const NOW = fromISTWall(2026, 9, 12, 12, 0); // 12:00 IST, inside 09:30-22:30
@@ -1480,7 +1480,7 @@ describe('a captured cart Shopify will not vouch for', () => {
       token: 'Z2NwLWFzaWEtc291dGgx',
       phone: PHONE,
       items: [{ id: VARIANT, qty: 1 }],
-      ...(verifiedBy ? { source: 'checkout-webhook', verifiedBy } : {}),
+      ...(verifiedBy ? { source: verifiedBy === 'owner' ? 'owner-list' : 'checkout-webhook', verifiedBy } : {}),
       now: new Date(NOW.getTime() - 25 * 60000),
     });
     return { id, clients, deps: { clients, now: NOW } };
@@ -1522,6 +1522,24 @@ describe('a captured cart Shopify will not vouch for', () => {
     const out = await R.onFirst(id, deps);
     expect(out.sent).toBe(true);
     expect((await getRec(id)).outcome).toBeUndefined();
+  });
+
+  // Owner, 2026-11-19: carts read off COD King's report are added by hand.
+  it('sends for a row the owner added by hand, with no customer to vouch', async () => {
+    const { id, clients, deps } = await captured({ verifiedBy: 'owner' });
+    const out = await R.onFirst(id, deps);
+    expect(out.sent).toBe(true);
+    expect(templates(clients.whatsapp)).toHaveLength(1);
+    expect((await getRec(id)).outcome).toBeUndefined();
+  });
+
+  it('a storefront row cannot claim the owner: verifiedBy only comes from the server', async () => {
+    const { id, clients, deps } = await captured();
+    const row = await getCapture(id);
+    expect(row.verifiedBy).toBeUndefined();
+    await R.onFirst(id, deps);
+    expect((await getRec(id)).outcome).toBe('unverified-capture');
+    expect(clients.whatsapp.sent).toHaveLength(0);
   });
 
   it('leaves a real abandoned checkout alone: it never came from a browser', async () => {
