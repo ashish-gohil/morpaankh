@@ -37,7 +37,7 @@ for (const off of ['american_express', 'diners_club', 'paypal', 'apple_pay', 'kl
 ok('payment marks default to what Razorpay takes (no Amex, Diners, PayPal, Apple Pay, Klarna)');
 
 const pdp = read('sections/main-product-tapi.liquid');
-assert.match(pdp, /\{%- endform -%\}[\s\S]{0,700}\{% render 'tapi-arrival', style: 'card', id: section\.id, cod: section\.settings\.payment_perks %\}\s*\{% render 'tapi-pay-icons', cod: section\.settings\.payment_perks %\}/, 'card and marks not straight under the buy form');
+assert.match(pdp, /\{%- endform -%\}[\s\S]{0,700}\{% render 'tapi-arrival', style: 'card', id: section\.id, cod: section\.settings\.payment_perks %\}\s*\{% render 'tapi-pay-icons' %\}/, 'card and marks not straight under the buy form');
 assert.doesNotMatch(pdp.slice(0, pdp.indexOf('{%- endform -%}')), /render 'tapi-arrival'/, 'the card (it has its own form) is inside the product form');
 assert.match(pdp, /arrival\.hidden = !available/, 'a sold out size would still promise a date');
 assert.doesNotMatch(pdp, /ships in 1 to 2 days/, 'the 1 to 2 day line is back: measured true for 68% of orders');
@@ -138,11 +138,11 @@ try {
     assert.equal(c.range, todayRange, `${w}px: card range`);
     assert.ok(c.form && !c.result, `${w}px: pincode form not offered`);
     const p = await evaluate(PAY);
-    assert.ok(p && p.shown && p.icons === 8 && p.cod, `${w}px: payment marks ${JSON.stringify(p)}`);
+    assert.ok(p && p.shown && p.icons === 8 && !p.cod, `${w}px: payment marks ${JSON.stringify(p)} (online methods only, no COD chip)`);
     assert.equal(await evaluate(`document.querySelectorAll('.tapi-footer__pay .tapi-pay-icon').length`), 8, `${w}px: footer marks`);
     assert.equal((await evaluate(STEPS)).length, 3, `${w}px product page: replacement steps`);
     assert.ok((await evaluate('document.documentElement.scrollWidth - innerWidth')) <= 0, `${w}px product page scrolls sideways`);
-    ok(`${w}px product page: card "Arrives ${c.range}", 8 marks + COD, footer marks, 3 steps`);
+    ok(`${w}px product page: card "Arrives ${c.range}", 8 marks, no COD chip, footer marks, 3 steps`);
   }
 
   // The pincode check, against the live /pin/ endpoint, at phone width.

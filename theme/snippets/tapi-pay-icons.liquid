@@ -8,12 +8,12 @@
   cards; net banking. Amex and Diners are OFF on that account, so they are not
   listed. shop.enabled_payment_types is empty on this store (third-party
   gateways declare nothing to Shopify), which is why the setting exists.
-  Re-read the account before adding a mark.
-
-  @param {string} [cod] - non-blank when COD is live (COD King), adds the chip.
+  Re-read the account before adding a mark. Online methods only: the owner
+  took the Cash on Delivery chip out of this row on 19 Nov 2026 (COD still
+  shows in the delivery card's pincode result and the reassurance block).
 
   @example
-  {% render 'tapi-pay-icons', cod: section.settings.payment_perks %}
+  {% render 'tapi-pay-icons' %}
 {% enddoc %}
 {%- assign pay_names = settings.payment_icons | remove: ' ' | split: ',' -%}
 {%- if pay_names.size > 0 -%}
@@ -26,7 +26,6 @@
       {%- for name in pay_names -%}
         {%- if name != blank -%}<li>{{ name | payment_type_svg_tag: class: 'tapi-pay__icon' }}</li>{%- endif -%}
       {%- endfor -%}
-      {%- if cod != blank -%}<li class="tapi-pay__cod">Cash on Delivery</li>{%- endif -%}
     </ul>
   </div>
 {%- endif -%}

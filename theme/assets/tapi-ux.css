@@ -601,19 +601,6 @@
 }
 .tapi-pay__list li { display: inline-flex; }
 .tapi-pay__icon { display: block; width: 38px; height: 24px; }
-.tapi-pay__cod {
-  align-items: center;
-  height: 24px;
-  padding: 0 var(--space-xs);
-  background: var(--mor-paper);
-  border: 1px solid rgba(0, 0, 0, 0.07);
-  border-radius: 3px;
-  font-size: var(--fs-2xs);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--mor-charcoal);
-  white-space: nowrap;
-}
 
 /* How a replacement works (snippets/tapi-replace-steps.liquid). */
 .tapi-steps {

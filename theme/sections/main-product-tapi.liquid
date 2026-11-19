@@ -663,7 +663,7 @@
         form inside a form is invalid HTML. Hidden on a sold-out size by the variant
         script ([data-arrival]). {%- endcomment -%}
       {% render 'tapi-arrival', style: 'card', id: section.id, cod: section.settings.payment_perks %}
-      {% render 'tapi-pay-icons', cod: section.settings.payment_perks %}
+      {% render 'tapi-pay-icons' %}
 
 
       {%- comment -%} Then the reassurance, last in the buy column: how it ships, how
