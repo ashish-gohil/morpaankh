@@ -20,7 +20,7 @@
  *    window, the reminder guard and the outcome with it.
  */
 import { table, VersionConflict } from './table.mjs';
-import { sideOnce } from './orderState.mjs';
+import { sideOnce, updateMessageStatusAt } from './orderState.mjs';
 import { RULES } from '../../messages/rules.mjs';
 
 const recPk = (id) => `CART#${id}`;
@@ -115,6 +115,14 @@ export const cartRunOnce = (id, action, fn) => sideOnce(recPk(id), action, fn, (
  * order: handing it one would make it tag `gid://shopify/Order/<checkoutId>`,
  * which is a real id pointing at nothing.
  */
+/*
+ * Each cart message's own status history. The REC row only ever held the
+ * LATEST status of the whole sequence, so a delivered message 1 followed by a
+ * refused reminder read as "failed", and "how many were delivered" could not
+ * be answered exactly (2026-11-19 audit).
+ */
+export const recordCartMessageStatus = (id, wamid, status, errors) => updateMessageStatusAt(recPk(id), wamid, status, errors);
+
 export async function recordCartMessage(id, wamid, data) {
   if (!wamid) return;
   await table.put({

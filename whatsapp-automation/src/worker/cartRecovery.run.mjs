@@ -215,33 +215,28 @@ async function readCheckout(deps, checkoutId) {
  * stranger's number and have Flow R send that stranger a MARKETING template
  * and a private single-use discount code twenty minutes later.
  *
- * COD King creates or touches the Shopify customer record at OTP, which is a
- * fact the attacker does not control. Measured against the 13 captured carts
- * live in the table on 2026-11-06: 11 had a customer created or updated within
- * minutes of the capture, several within seconds, one with `updatedAt` equal to
- * `capturedAt` to the second. So a real OTP-then-leave shopper passes this and
- * a typed-in stranger does not.
+ * A Shopify customer with this number is the proof: COD King creates one at
+ * the first OTP, and orders and the signup popup create the rest, so the
+ * number has been verified with THIS store at least once. A typed-in stranger
+ * has no record and is still refused.
  *
- * 48 hours, not 20 minutes: the sweep can be a day behind after a pause, and
- * the window only has to be short enough that a number nobody has verified
- * recently cannot be messaged.
+ * NO RECENCY WINDOW ANY MORE (2026-11-19). It used to demand a record created
+ * or updated in the last 48 hours, but COD King does not touch a record that
+ * already exists, so every RETURNING visitor failed it: a shopper who verified
+ * in July (customer created 21 Jul, no orders) verified again on 17 Nov, left
+ * a two-piece bag, and was filed `unverified-capture` and never messaged.
  *
- * THE RESIDUAL IS NAMED RATHER THAN HIDDEN. A caller who happens to pick a
- * number that passed OTP, or signed up on the popup, in the last 48 hours still
- * gets through. That is why the endpoint also caps 3 per phone per IST day and
- * 60 per hour: guessing is no longer free, and a flood is an owner alert.
+ * THE RESIDUAL IS NAMED RATHER THAN HIDDEN. A caller who knows a number this
+ * store already holds can name it. The endpoint caps 3 per phone per IST day
+ * and 60 per hour, and Flow R's 30-day lock allows one sequence per number, so
+ * the most such a caller can cause is one reminder to an existing customer.
  *
  * NOT wrapped in soft(). A Shopify failure here must not be recorded as a
  * verdict: the throw sends the message back to the queue to be retried, where
  * swallowing it would file a real shopper as unverified forever.
  */
-const VOUCH_WINDOW_MS = 48 * 60 * 60 * 1000;
-
-async function shopifyVouchesFor(deps, phone, now) {
-  const c = await deps.clients.shopify.getCustomerByPhone(phone);
-  if (!c) return false;
-  const touched = Math.max(Date.parse(c.updatedAt || '') || 0, Date.parse(c.createdAt || '') || 0);
-  return touched > 0 && now.getTime() - touched <= VOUCH_WINDOW_MS;
+async function shopifyVouchesFor(deps, phone) {
+  return Boolean(await deps.clients.shopify.getCustomerByPhone(phone));
 }
 
 /**
@@ -340,7 +335,7 @@ export async function onFirst(checkoutId, deps) {
      * cannot set verifiedBy at all, so this is no way in for a stranger.
      */
     const trusted = row?.verifiedBy === 'checkout-webhook' || row?.verifiedBy === 'owner';
-    if (!trusted && !(await shopifyVouchesFor(deps, phone, now))) {
+    if (!trusted && !(await shopifyVouchesFor(deps, phone))) {
       log.warn('cart: capture nobody vouches for, not sending', { checkoutId, phone: maskPhone(phone) });
       metric('CartUnverifiedCapture', 1);
       return setOutcome(checkoutId, 'unverified-capture');

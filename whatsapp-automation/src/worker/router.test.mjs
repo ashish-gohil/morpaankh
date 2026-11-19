@@ -326,6 +326,16 @@ describe('the router reaches Flow R', () => {
 
     expect(await canSendMarketing(PHONE, now, RULES.marketingCapDays)).toBe(false);
   });
+
+  // 2026-11-19 audit: each cart message keeps its own status, not just the REC's latest.
+  it('a cart message status lands on that message row as well as the cart', async () => {
+    await ensureRec(CART, { phone: '+919812345678', checkoutId: CART });
+    await table.put({ PK: 'WAMID#wamid.CART4', SK: 'MAP', cartId: CART, key: 'cart_reminder' });
+    await routes.wa_status({ kind: 'wa_status', status: { id: 'wamid.CART4', status: 'delivered', recipient_id: '919812345678' } });
+    await routes.wa_status({ kind: 'wa_status', status: { id: 'wamid.CART4', status: 'read', recipient_id: '919812345678' } });
+    expect(await table.get(`CART#${CART}`, 'MSG#wamid.CART4')).toMatchObject({ status: 'read' });
+    expect((await table.get(`CART#${CART}`, 'REC')).deliveredAny).toBe(true);
+  });
 });
 
 /*

@@ -1500,12 +1500,18 @@ describe('a captured cart Shopify will not vouch for', () => {
     expect(await getPhoneLock(PHONE)).toBeFalsy();
   });
 
-  it('sends nothing when the only customer with that number was last touched days ago', async () => {
-    const stale = { ...justVerified, createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-10-05T00:00:00Z' };
+  /*
+   * The returning visitor, 2026-11-19: verified in July (customer created then,
+   * no orders), verified again on 17 Nov, left a bag, and was refused because
+   * COD King does not touch a record that already exists.
+   */
+  it('sends for a returning visitor whose customer record is months old', async () => {
+    const stale = { ...justVerified, createdAt: '2026-07-21T06:03:00Z', updatedAt: '2026-07-21T06:03:00Z' };
     const { id, clients, deps } = await captured({ customer: stale });
-    await R.onFirst(id, deps);
-    expect((await getRec(id)).outcome).toBe('unverified-capture');
-    expect(clients.whatsapp.sent).toHaveLength(0);
+    const out = await R.onFirst(id, deps);
+    expect(out.sent).toBe(true);
+    expect((await getRec(id)).outcome).toBeUndefined();
+    expect(clients.whatsapp.sent).toHaveLength(1);
   });
 
   it('sends for a real OTP-then-leave cart, where COD King just touched the customer', async () => {

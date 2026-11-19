@@ -157,8 +157,11 @@ const STATUS_RANK = { sent: 1, delivered: 2, read: 3, failed: 4 };
  * its errors with it, turning the one record that proves a customer was never
  * reached back into a clean send. The full sequence is still kept in `history`.
  */
-export async function updateMessageStatus(id, wamid, status, errors) {
-  const cur = (await table.get(pk(id), `MSG#${wamid}`)) || { PK: pk(id), SK: `MSG#${wamid}`, wamid };
+export const updateMessageStatus = (id, wamid, status, errors) => updateMessageStatusAt(pk(id), wamid, status, errors);
+
+/** The same, for a message row under any partition (cart messages live under CART#<id>). */
+export async function updateMessageStatusAt(rowPk, wamid, status, errors) {
+  const cur = (await table.get(rowPk, `MSG#${wamid}`)) || { PK: rowPk, SK: `MSG#${wamid}`, wamid };
   const history = [...(cur.history || []), { status, at: new Date().toISOString(), errors }];
   const keepCurrent = (STATUS_RANK[cur.status] || 0) > (STATUS_RANK[status] || 0);
   await table.put({

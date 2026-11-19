@@ -30,6 +30,7 @@ import * as flowB from './flowB.run.mjs';
 import * as flowC from './flowC.run.mjs';
 import * as variantChange from './variantChange.run.mjs';
 import * as cartRecovery from './cartRecovery.run.mjs';
+import { recordCartMessageStatus } from '../store/cartRecovery.mjs';
 import * as subscriberOffer from './subscriberOffer.run.mjs';
 import * as replace from './replace.run.mjs';
 import * as pnl from './pnl.run.mjs';
@@ -702,6 +703,7 @@ async function onWaStatus(m) {
      * to. Without it a failed reminder was handled as a failed message 1, so
      * the next inbound sent message 1 again and the 30-day lock was released.
      */
+    await soft('cartMessageStatus', () => recordCartMessageStatus(map.cartId, st.id, st.status, st.errors), { wamid: st.id });
     await soft('cartStatus', () => cartRecovery.onCartStatus(map.cartId, st, new Date(), map.key), { wamid: st.id });
     return;
   }
