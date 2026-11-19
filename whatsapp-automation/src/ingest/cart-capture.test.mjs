@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../store/cartCapture.mjs', () => ({ putCapture: vi.fn() }));
+vi.mock('../store/cartCapture.mjs', () => ({ putCapture: vi.fn(), getCapture: vi.fn() }));
 /*
  * putNew has to REFUSE A SECOND WRITE to the same key, not just record the
  * call: every cap in this endpoint is counted by claiming numbered slots until
@@ -23,7 +23,7 @@ vi.mock('../log.mjs', () => ({
   maskPhone: (p) => `***${String(p).slice(-4)}`,
 }));
 
-import { putCapture } from '../store/cartCapture.mjs';
+import { putCapture, getCapture } from '../store/cartCapture.mjs';
 import { log, metric } from '../log.mjs';
 import { handler, cleanToken, cleanItems, cleanAttrs } from './cart-capture.mjs';
 
@@ -42,6 +42,8 @@ const GOOD = { phone: '919876543210', token: 'abcdefgh12345678', items: [{ id: '
 beforeEach(() => {
   h.claimed.clear();
   vi.mocked(putCapture).mockReset().mockResolvedValue('cap_abcdefgh12345678');
+  // No bag held yet, unless a test says so: every post is a new cart.
+  vi.mocked(getCapture).mockReset().mockResolvedValue(null);
   vi.mocked(log.warn).mockReset();
   vi.mocked(log.info).mockReset();
   vi.mocked(log.error).mockReset();
@@ -133,9 +135,11 @@ describe('a storefront capture is marked as one, and capped', () => {
     expect(vi.mocked(putCapture).mock.calls[0][0]).toMatchObject({ source: 'storefront' });
   });
 
-  it('caps one number at 3 a day, because the IP limit never limited who can be messaged', async () => {
-    for (let i = 0; i < 3; i++) expect((await post(GOOD)).statusCode).toBe(200);
-    const res = await post(GOOD);
+  const cart = (i) => ({ ...GOOD, token: `abcdefgh1234567${i}` });
+
+  it('caps one number at 3 new carts a day, because the IP limit never limited who can be messaged', async () => {
+    for (let i = 0; i < 3; i++) expect((await post(cart(i))).statusCode).toBe(200);
+    const res = await post(cart(3));
     expect(res.statusCode).toBe(429);
     expect(JSON.parse(res.body).error).toBe('phone_capped');
     // The fourth post stored nothing: three saves, not four.
@@ -154,12 +158,32 @@ describe('a storefront capture is marked as one, and capped', () => {
   });
 
   it('raises a flood as an error once a day, never as one line per refused post', async () => {
-    for (let i = 0; i < 3; i++) await post(GOOD);
-    await post(GOOD);
-    await post(GOOD);
+    for (let i = 0; i < 5; i++) await post(cart(i));
     const floods = vi.mocked(log.error).mock.calls.filter((c) => c[0] === 'cart capture flood');
     expect(floods.length).toBe(1);
     // And never the number itself.
     expect(JSON.stringify(floods[0][1])).not.toContain('9876543210');
+  });
+
+  const claimed = (prefix) => [...h.claimed].filter((k) => k.startsWith(prefix)).length;
+
+  it('lets a bag already held for this number change as often as the shopper likes (19 Nov 2026: 21 posts, one bag)', async () => {
+    vi.mocked(getCapture).mockResolvedValue({ phone: '+919876543210' });
+    for (let i = 0; i < 25; i++) expect((await post(GOOD)).statusCode).toBe(200);
+    expect(vi.mocked(log.error)).not.toHaveBeenCalled();
+    // The same cart changing spends neither the number's cap nor the hour's.
+    expect(claimed('RATE#cartcap#ph#')).toBe(0);
+    expect(claimed('RATE#cartcap#all#')).toBe(0);
+  });
+
+  it('still caps a held cart posted with a DIFFERENT number', async () => {
+    vi.mocked(getCapture).mockResolvedValue({ phone: '+919999999999' });
+    await post(GOOD);
+    expect(claimed('RATE#cartcap#ph#+919876543210')).toBe(1);
+  });
+
+  it('a number at its cap spends none of the hour that every other shopper shares', async () => {
+    for (let i = 0; i < 13; i++) await post(cart(i));
+    expect(claimed('RATE#cartcap#all#')).toBe(3);
   });
 });

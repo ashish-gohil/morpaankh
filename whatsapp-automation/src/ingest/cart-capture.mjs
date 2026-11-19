@@ -21,7 +21,8 @@
  * caller that could name its own prices could name its own discount.
  */
 import { normalizeVerifiedPhone, VERIFIED_KEY } from '../lib/phone.mjs';
-import { putCapture } from '../store/cartCapture.mjs';
+import { putCapture, getCapture } from '../store/cartCapture.mjs';
+import { captureIdFor } from '../domain/cartCapture.mjs';
 import { alertOncePerDay } from '../store/cartRecovery.mjs';
 import { table } from '../store/table.mjs';
 import { istDayKey } from '../lib/time.mjs';
@@ -225,8 +226,21 @@ export const handler = async (event) => {
     }
     return reject(429, reason);
   };
-  if (!(await withinGlobalCap(now))) return flood('global_capped');
-  if (!(await withinPhoneCap(phone, now))) return flood('phone_capped');
+  /*
+   * THE CAPS COUNT CARTS, NOT POSTS. A bag already held for this number is the
+   * same cart changing, so it spends nothing. Until 19 Nov 2026 every post
+   * counted: one shopper's browser posted a single bag 21 times in 70 minutes
+   * while going in and out of COD King's popup, post 4 tripped phone_capped,
+   * the owner got a flood alert, and 18 honest posts were refused.
+   *
+   * The number is capped BEFORE the endpoint, so a number at its cap spends
+   * none of the hour's budget that every other shopper shares.
+   */
+  const held = await getCapture(captureIdFor(token));
+  if (held?.phone !== phone) {
+    if (!(await withinPhoneCap(phone, now))) return flood('phone_capped');
+    if (!(await withinGlobalCap(now))) return flood('global_capped');
+  }
 
   try {
     /*
