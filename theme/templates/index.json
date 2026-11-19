@@ -422,13 +422,6 @@
         "products_to_show": 8,
         "color_scheme": "background-1"
       }
-    },
-    "assurance": {
-      "type": "tapi-assurance",
-      "settings": {
-        "heading": "Shopping with Morpaankh",
-        "cod": true
-      }
     }
   },
   "order": [
@@ -440,7 +433,6 @@
     "story",
     "studio_strip",
     "tapi_testimonials",
-    "assurance",
     "recently_viewed"
   ]
 }
