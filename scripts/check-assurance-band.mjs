@@ -1,14 +1,15 @@
 /*
- * check-assurance-band.mjs — the promises under the home hero, and the
- * promise bar a screen reader can now read.
+ * check-assurance-band.mjs — the promises band at the end of the home page,
+ * and the promise bar a screen reader can now read.
  *
  *   node scripts/check-assurance-band.mjs                 static checks only
  *   node scripts/check-assurance-band.mjs --render        + the live home page
  *   node scripts/check-assurance-band.mjs --render 1234   + an unpublished theme (preview_theme_id)
  *
  * What it holds in place:
- *  - the band sits straight under the hero and says what the product page
- *    badges say, from the same snippet, so the two can never disagree;
+ *  - the band sits at the END of the home page (owner, 19 Nov 2026: not under
+ *    the hero), just before recently viewed, which must stay last (CLS), and
+ *    says what the product page badges say, from the same snippet;
  *  - the scrolling promise bar stays hidden from screen readers (it repeats
  *    every line twice) but a plain list carries each promise once;
  *  - at phone width the band fits: no sideways scroll and no tall slab
@@ -32,9 +33,11 @@ const ok = (label) => { checks++; console.log('  ok  ' + label); };
 const index = json('templates/index.json');
 const at = index.order.indexOf('tapi_hero');
 assert.ok(at >= 0, 'the home page has no hero');
-const next = index.order[at + 1];
-assert.equal(index.sections[next]?.type, 'tapi-assurance', 'the section after the hero is not the assurance band');
-ok('the assurance band sits straight under the hero');
+assert.notEqual(index.sections[index.order[at + 1]]?.type, 'tapi-assurance', 'the band is back under the hero (owner removed it from there)');
+const last = index.order.length - 1;
+assert.equal(index.sections[index.order[last]]?.type, 'tapi-recently-viewed', 'recently viewed must stay last (the homepage CLS fix)');
+assert.equal(index.sections[index.order[last - 1]]?.type, 'tapi-assurance', 'the band is not the last section before recently viewed');
+ok('the band sits at the end, just before recently viewed, and not under the hero');
 
 const band = read('sections/tapi-assurance.liquid');
 assert.match(band, /render 'tapi-trust-badges',\s*layout: 'band'/, 'the band does not reuse the product page badges');
@@ -54,12 +57,16 @@ const url = 'https://www.morpaankh.in/?check=' + Date.now() + (themeId ? '&previ
 const PROBE = `(() => {
   const hero = document.querySelector('.tapi-hero');
   const heroSection = hero && hero.closest('.shopify-section');
-  const bandSection = heroSection && heroSection.nextElementSibling;
-  const band = bandSection && bandSection.querySelector('.tapi-assure--band');
+  const band = document.querySelector('.tapi-assure--band');
+  const bandSection = band && band.closest('.shopify-section');
+  const afterHero = !!(heroSection && heroSection.nextElementSibling === bandSection);
+  const nextIsRv = !!(bandSection && bandSection.nextElementSibling && bandSection.nextElementSibling.querySelector('.tapi-rv'));
   const rows = band ? [...band.querySelectorAll('.tapi-assure__row')] : [];
   const sr = document.querySelector('.tapi-marquee ul.visually-hidden');
   return {
     band: !!band,
+    afterHero,
+    nextIsRv,
     rows: rows.map((r) => r.querySelector('.tapi-assure__title').textContent.trim()),
     height: band ? Math.round(bandSection.getBoundingClientRect().height) : 0,
     overflow: document.documentElement.scrollWidth - window.innerWidth,
@@ -104,14 +111,16 @@ try {
     for (let i = 0; i < 40 && (await evaluate('document.readyState')) !== 'complete'; i++) await new Promise((r) => setTimeout(r, 500));
     const r = await evaluate(PROBE);
     const label = `${w}px${themeId ? ' (preview ' + themeId + ')' : ''}`;
-    assert.ok(r.band, label + ': no assurance band straight under the hero');
+    assert.ok(r.band, label + ': no assurance band on the home page');
+    assert.ok(!r.afterHero, label + ': the band is straight under the hero again');
+    assert.ok(r.nextIsRv, label + ': the band is not just before recently viewed');
     assert.deepEqual(r.rows, ['Secure payment', 'Free delivery on prepaid orders', 'Cash on Delivery available', '7 day replacement'], label + ': the band does not carry the four product page promises');
     assert.ok(r.overflow <= 0, `${label}: the page scrolls sideways by ${r.overflow}px`);
     assert.equal(r.rowOverflow, 0, label + ': a promise is cut off inside its row');
     assert.ok(r.height <= maxH, `${label}: the band is ${r.height}px tall, over ${maxH}px`);
     assert.equal(r.srItems * 2, r.trackSpans, label + ': the screen-reader list does not carry each promise once');
     assert.equal(r.srHidden, false, label + ': the screen-reader list is itself hidden');
-    ok(`${label}: band under the hero, ${r.height}px tall, no overflow, ${r.srItems} promises readable`);
+    ok(`${label}: band at the end (before recently viewed), ${r.height}px tall, no overflow, ${r.srItems} promises readable`);
   }
   console.log(`\n${checks} checks passed`);
 } finally {

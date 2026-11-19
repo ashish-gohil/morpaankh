@@ -434,13 +434,13 @@
   "order": [
     "tapi_catalog_strip",
     "tapi_hero",
-    "assurance",
     "tapi_collection_tiles",
     "tapi_featured",
     "tapi_watch_buy",
     "story",
     "studio_strip",
     "tapi_testimonials",
+    "assurance",
     "recently_viewed"
   ]
 }
