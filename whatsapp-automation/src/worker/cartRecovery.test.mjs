@@ -212,13 +212,32 @@ describe('message 1', () => {
     expect((await getPhoneLock(PHONE)).checkoutId).toBe(CHECKOUT_ID);
   });
 
-  it('refuses when the bag already gets as much as we could offer', async () => {
+  it('a bag that already gets as much as we could offer still gets both reminders, and never a code', async () => {
     // A bag carrying a better discount than 20% of itself.
     const { clients, deps } = setup({ cart: checkout({ totalDiscountSet: { shopMoney: { amount: '400.0' } } }) });
-    await R.onFirst(CHECKOUT_ID, deps);
-    expect(await getRec(CHECKOUT_ID)).toMatchObject({ outcome: 'public-offer-better' });
-    expect(templates(clients.whatsapp)).toHaveLength(0);
+    expect(await R.onFirst(CHECKOUT_ID, deps)).toMatchObject({ sent: true });
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ sent: true });
+    await R.onThird(CHECKOUT_ID, later(deps, 72));
+    expect(templates(clients.whatsapp)).toHaveLength(2);
+    expect(templates(clients.whatsapp)[0]).toBe('cart_reminder_v1');
     expect(discounts(clients.shopify)).toHaveLength(0);
+    expect(await getRec(CHECKOUT_ID)).toMatchObject({ thirdSkipped: 'public-offer-better' });
+  });
+
+  /*
+   * The cart that exposed it, 2026-11-19: one Khili Dhoop at Rs 1,249, OTP
+   * verified, never ordered, and the old gate sent it nothing at all.
+   */
+  it('a one-piece Rs 1,249 bag gets both reminders, and no code at the third', async () => {
+    const small = checkout();
+    small.lineItems.nodes[0].originalUnitPriceSet = { shopMoney: { amount: '1249.0' } };
+    const { clients, deps } = setup({ cart: small });
+    expect(await R.onFirst(CHECKOUT_ID, deps)).toMatchObject({ sent: true });
+    expect(await R.onSecond(CHECKOUT_ID, later(deps, 24))).toMatchObject({ sent: true });
+    await R.onThird(CHECKOUT_ID, later(deps, 72));
+    expect(templates(clients.whatsapp)).toHaveLength(2);
+    expect(discounts(clients.shopify)).toHaveLength(0);
+    expect(await getRec(CHECKOUT_ID)).toMatchObject({ thirdSkipped: 'bag-below-minimum' });
   });
 
   /*

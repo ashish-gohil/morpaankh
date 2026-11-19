@@ -506,7 +506,7 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
     expect(timerNames()).toHaveLength(0);
   });
 
-  it('refuses when the bag already gets as much as we could offer', async () => {
+  it('still reminds when the bag already gets as much as we could offer, and makes no code', async () => {
     // Rs 1,600 with Rs 250 already off it. The offer ceiling for this band is
     // Rs 200, so there is nothing we can put on the table that beats what the
     // bag is already getting. The tier is what refuses it now, not the 20% cap.
@@ -520,8 +520,10 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
       }],
     });
     const { clients, deps } = world([rich]);
-    await R.onFirst(ID, deps);
-    expect((await getRec(ID)).outcome).toBe('public-offer-better');
+    // Owner, 2026-11-19: no code is not no message. The reminder goes, no code is made.
+    expect(await R.onFirst(ID, deps)).toMatchObject({ sent: true });
+    expect(templates(clients.whatsapp)).toHaveLength(1);
+    expect(templates(clients.whatsapp)[0]).toMatch(/^cart_reminder_/);
     expect(discounts(clients.shopify)).toHaveLength(0);
   });
 

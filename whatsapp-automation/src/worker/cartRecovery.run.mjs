@@ -415,11 +415,20 @@ export async function onFirst(checkoutId, deps) {
     publicCodes,
     rules: RULES,
   });
+  /*
+   * NO CODE IS NOT NO MESSAGE (owner, 2026-11-19: "make sure you send them
+   * abandoned cart messages"). Messages 1 and 2 are plain reminders, so a bag
+   * we would not discount, at or under minOfferBagInr or already beaten by a
+   * public code, still gets them. This used to end the flow right here, and
+   * at Rs 1,249 for one piece it silenced the typical cart: an OTP-verified
+   * Khili Dhoop on 13 Nov was captured, never ordered and got nothing.
+   * onThird works the offer out again and ends the sequence without a code
+   * when it is still not worth one, so no discount rule moved.
+   */
   if (!offer.ok) {
-    log.info('cart: the bag already gets as much or more, sending nothing', {
-      checkoutId, bagPaise: n.bagPaise, floorPaise: offer.floorPaise, offerPaise: offer.offerPaise,
+    log.info('cart: no code for this bag, the two reminders only', {
+      checkoutId, reason: offer.reason, bagPaise: n.bagPaise, floorPaise: offer.floorPaise,
     });
-    return setOutcome(checkoutId, offer.reason || 'public-offer-better', { bag: n.bagPaise, floor: offer.floorPaise });
   }
 
   /*
@@ -465,10 +474,8 @@ export async function onFirst(checkoutId, deps) {
    * THE CLOCK IS SET ONCE, HERE, and both later messages read it back.
    *
    * No code is made at this point. The first two messages are reminders and
-   * the private code belongs to the third, so `offer` above was only the
-   * question "could this bag be offered anything at all": a bag that could
-   * not is not worth three messages, and that keeps this flow talking to
-   * exactly the carts it talked to before.
+   * the private code belongs to the third, which asks the offer question
+   * again on its own day.
    */
   const times = sequenceTimes(now, RULES);
   await patchRec(checkoutId, {
