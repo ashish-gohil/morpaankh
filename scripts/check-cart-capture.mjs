@@ -49,7 +49,8 @@ ok('section renders the enabled + endpoint config the asset parses');
 
 const asset = readFileSync(join(THEME, 'assets/tapi-cart-capture.js'), 'utf8');
 
-function run({ cart, items }) {
+function run({ cart, items, hold = false }) {
+  const held = [];         // with `hold`, each post waits here until answered
   const timeouts = [];
   const intervals = [];
   const posts = [];
@@ -67,7 +68,7 @@ function run({ cart, items }) {
     }
     if (u === ENDPOINT) {
       posts.push(JSON.parse(init.body));
-      return Promise.resolve({ ok: true });
+      return hold ? new Promise((res) => held.push(res)) : Promise.resolve({ ok: true });
     }
     return Promise.resolve({ ok: true });
   };
@@ -115,7 +116,7 @@ function run({ cart, items }) {
       await new Promise((r) => setImmediate(r));
     }
   };
-  return { timeouts, intervals, posts, cartReads, drain, sandbox, frameWin, frame, observers };
+  return { timeouts, intervals, posts, cartReads, drain, sandbox, frameWin, frame, observers, held };
 }
 
 // ---- 2b. an empty cart is not read on page load ----------------------------
@@ -252,6 +253,55 @@ function run({ cart, items }) {
   });
   assert.doesNotThrow(() => h.observers[0]([{ addedNodes: [{}] }]), 'a cross origin frame must be skipped, not thrown on');
   ok('a cross origin frame is skipped without breaking the page');
+}
+
+// ---- 8. one bag, one post (19 Nov 2026: 21 posts of one bag in 70 min) ----
+
+{
+  // COD King rewrites _codkSessionId every time its popup opens. That alone
+  // is not a new bag and must not be posted as one.
+  let session = 'a1';
+  const h = run({
+    cart: () => ({
+      token: 'tok1234567890',
+      items: [{ variant_id: 1, quantity: 1 }],
+      attributes: { _otpVerifiedPhoneNumber: '919876543210', _codkSessionId: session, _codkAmountType: 'cod' },
+    }),
+  });
+  await h.drain();
+  for (const s of ['b2', 'c3', 'd4']) {
+    session = s;
+    await h.frameWin.fetch('/cart/update.js', { method: 'POST' });
+    await h.drain();
+  }
+  assert.equal(h.posts.length, 1, 'a popup reopen that only rewrote _codkSessionId was posted as a new bag');
+  assert.ok(!('_codkSessionId' in h.posts[0].attrs), '_codkSessionId must not travel');
+  assert.equal(h.posts[0].attrs._codkAmountType, 'cod', 'the attrs the service reads must still travel');
+  ok('a popup reopen that only rewrites COD King\'s session id posts nothing');
+}
+
+{
+  // A second cart write lands while the first post is still unanswered.
+  const h = run({
+    hold: true,
+    cart: () => ({
+      token: 'tok1234567890',
+      items: [{ variant_id: 1, quantity: 1 }],
+      attributes: { _otpVerifiedPhoneNumber: '919876543210' },
+    }),
+  });
+  await h.drain();
+  await h.frameWin.fetch('/cart/update.js', { method: 'POST' });
+  await h.drain();
+  assert.equal(h.posts.length, 1, 'the same bag was posted again while the first post was in flight');
+
+  // A post that FAILS must not block a later retry of the same bag.
+  h.held.shift()({ ok: false });
+  await h.drain();
+  await h.frameWin.fetch('/cart/update.js', { method: 'POST' });
+  await h.drain();
+  assert.equal(h.posts.length, 2, 'a failed post must leave the bag free to retry');
+  ok('an identical bag is not re-posted while in flight, and a failure still retries');
 }
 
 console.log(`\n${checks} checks passed`);

@@ -32,10 +32,15 @@
 
   var PHONE_ATTR = '_otpVerifiedPhoneNumber';
   var SENT_KEY = 'tapi:cartcap';
+  var inFlight = '';           // the body posted and not yet answered
   // Mirrors the server's allowlist. COD King's own attributes travel because
   // the flow reads _codkAmountType and _codkAmountValue to refuse carts whose
   // line prices are only a partial advance.
   var ATTR_RE = /^_codk[A-Za-z]{1,40}$|^_partialPaymentProduct$/;
+  // Except this one. COD King rewrites it every time its popup opens and the
+  // service never reads it, so sending it made every open a "new" bag: on
+  // 19 Nov 2026 one shopper's single bag was posted 21 times in 70 minutes.
+  var ATTR_SKIP = '_codkSessionId';
   var CART_WRITE_RE = /\/cart\/(add|change|update|clear)(\.js)?(\?|$)/;
 
   function readSent() {
@@ -50,7 +55,7 @@
     var n = 0;
     for (var k in attrs) {
       if (!Object.prototype.hasOwnProperty.call(attrs, k)) continue;
-      if (n >= 12 || !ATTR_RE.test(k)) continue;
+      if (n >= 12 || !ATTR_RE.test(k) || k === ATTR_SKIP) continue;
       var v = attrs[k];
       if (v == null || typeof v === 'object') continue;
       out[k] = String(v).slice(0, 200);
@@ -83,9 +88,13 @@
       items: items,
       attrs: codkAttrs(attrs)
     });
-    // The same bag, already reported. Posting it again would only reset the
-    // service's "last seen holding this" clock and delay the message.
-    if (readSent() === body) return;
+    // The same bag, already reported OR STILL ON ITS WAY. Posting it again
+    // would only reset the service's "last seen holding this" clock and delay
+    // the message. The in flight check is what stopped the pair of identical
+    // posts a second apart that every capture made until 19 Nov 2026: the
+    // marker below is only written once the service answers.
+    if (readSent() === body || inFlight === body) return;
+    inFlight = body;
 
     fetch(cfg.endpoint, {
       method: 'POST',
@@ -94,7 +103,8 @@
       keepalive: true          // survives the navigation into checkout
     }).then(function (r) {
       if (r && r.ok) writeSent(body);
-    }).catch(function () { /* recovery is best effort, never the shopper's problem */ });
+    }).catch(function () { /* recovery is best effort, never the shopper's problem */ })
+      .then(function () { if (inFlight === body) inFlight = ''; });
   }
 
   var pending = null;
