@@ -87,18 +87,21 @@
       Mor<em>Paankh</em>
     </div>
 
-    {%- comment -%} Payment + secure-checkout trust row. Uses the store's REAL
-      enabled payment types (honest — only shows what's actually accepted) and
-      hides itself entirely if payments aren't configured yet. {%- endcomment -%}
-    {%- if shop.enabled_payment_types.size > 0 -%}
+    {%- comment -%} Payment + secure-checkout trust row. The marks come from Theme
+      settings → Payment icons, which lists only what the Razorpay account takes
+      (read 19 Nov 2026; see snippets/tapi-pay-icons.liquid). It used to loop
+      shop.enabled_payment_types, which is EMPTY on this store because third-party
+      gateways declare nothing to Shopify, so this row never rendered. {%- endcomment -%}
+    {%- assign pay_names = settings.payment_icons | remove: ' ' | split: ',' -%}
+    {%- if pay_names.size > 0 -%}
       <div class="tapi-footer__trust">
         <span class="tapi-footer__secure">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           Secure checkout
         </span>
         <ul class="tapi-footer__pay" role="list" aria-label="Accepted payment methods">
-          {%- for type in shop.enabled_payment_types -%}
-            <li>{{ type | payment_type_svg_tag: class: 'tapi-pay-icon' }}</li>
+          {%- for type in pay_names -%}
+            {%- if type != blank -%}<li>{{ type | payment_type_svg_tag: class: 'tapi-pay-icon' }}</li>{%- endif -%}
           {%- endfor -%}
         </ul>
       </div>

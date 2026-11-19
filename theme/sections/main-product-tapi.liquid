@@ -400,7 +400,6 @@
               {%- endfor -%}
             </div>
             <p class="tapi-pdp__stock-note" data-stock-note></p>
-            {% render 'tapi-arrival' %}
           </div>
 
           {%- comment -%} On-PDP size guide. The trigger above is a real link to the
@@ -657,6 +656,14 @@
 
         {%- if product.selling_plan_groups.size > 0 -%}{% comment %}reserved{% endcomment %}{%- endif -%}
       {%- endform -%}
+
+      {%- comment -%} When it arrives and how they can pay, straight under the buy
+        buttons, the order the owner's reference (19 Nov 2026) puts them in. Outside
+        the product form on purpose: the card carries its own pincode form, and a
+        form inside a form is invalid HTML. Hidden on a sold-out size by the variant
+        script ([data-arrival]). {%- endcomment -%}
+      {% render 'tapi-arrival', style: 'card', id: section.id, cod: section.settings.payment_perks %}
+      {% render 'tapi-pay-icons', cod: section.settings.payment_perks %}
 
 
       {%- comment -%} Then the reassurance, last in the buy column: how it ships, how

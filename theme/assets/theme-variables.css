@@ -1046,7 +1046,7 @@ sticky-header.shopify-section-header-hidden { transform: none !important; }
    for the same reason, plus one of its own: the !important font-size here is
    14px, and an input under 16px makes iOS Safari zoom the page the moment it
    is focused, which is exactly what a popup must not do. */
-input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not(.tapi-footer__field input):not(.tapi-tsearch__input):not(.tapi-search-bar__input):not(.tapi-sub__input),
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not(.tapi-footer__field input):not(.tapi-tsearch__input):not(.tapi-search-bar__input):not(.tapi-sub__input):not(.tapi-eta__input),
 select:not(.tapi-footer__field select):not(.tapi-sub__dial),
 textarea:not(.tapi-footer__field textarea),
 .field__input:not(.tapi-footer__field .field__input):not(.tapi-tsearch__input):not(.tapi-search-bar__input) {
@@ -1071,7 +1071,7 @@ textarea:not(.tapi-footer__field textarea) {
   line-height: 1.6;
   padding: 1.2rem 1.4rem;
 }
-input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not(.tapi-footer__field input):not(.tapi-tsearch__input):not(.tapi-search-bar__input):not(.tapi-sub__input):focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="file"]):not(.tapi-footer__field input):not(.tapi-tsearch__input):not(.tapi-search-bar__input):not(.tapi-sub__input):not(.tapi-eta__input):focus,
 select:not(.tapi-footer__field select):not(.tapi-sub__dial):focus,
 textarea:not(.tapi-footer__field textarea):focus,
 .field__input:not(.tapi-footer__field .field__input):not(.tapi-tsearch__input):not(.tapi-search-bar__input):focus {

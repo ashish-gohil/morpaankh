@@ -450,6 +450,171 @@
 .tapi-arrival svg { flex: 0 0 auto; margin-top: 2px; color: var(--mor-gold-deep); }
 .tapi-arrival strong { font-weight: 600; }
 
+/* Estimated delivery card on the product page (snippets/tapi-arrival.liquid,
+   style 'card'). Same surface, border, radius and padding as the reassurance
+   block below it (.tapi-assure in pdp-trust.css): siblings in one column. */
+.tapi-eta {
+  padding: var(--space-md) var(--space-lg);
+  background: var(--mor-surface-raised);
+  border: 1px solid color-mix(in srgb, var(--mor-gold) 38%, transparent);
+  border-radius: var(--radius-md);
+}
+.tapi-eta[hidden] { display: none; }
+.tapi-eta__eyebrow { margin: 0 0 var(--space-sm); }
+.tapi-eta__track {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-xs);
+}
+/* Solid where we act (order, dispatch), dashed where the courier carries it. */
+.tapi-eta__track::before,
+.tapi-eta__track::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  height: 0;
+}
+.tapi-eta__track::before { left: 7px; right: 50%; border-top: 2px solid var(--mor-primary); }
+.tapi-eta__track::after { left: 50%; right: 7px; border-top: 2px dashed var(--mor-gold); }
+.tapi-eta__step {
+  position: relative;
+  padding-top: var(--space-lg);
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  color: var(--mor-text-muted);
+}
+.tapi-eta__step:nth-child(2) { text-align: center; }
+.tapi-eta__step--end { text-align: right; color: var(--mor-charcoal); }
+.tapi-eta__step--end strong { display: block; margin-top: 2px; font-size: var(--fs-sm); font-weight: 600; }
+.tapi-eta__dot {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--mor-primary);
+}
+.tapi-eta__step:nth-child(2) .tapi-eta__dot { left: 50%; transform: translateX(-50%); }
+.tapi-eta__step--end .tapi-eta__dot {
+  left: auto;
+  right: 0;
+  background: var(--mor-surface-raised);
+  box-shadow: inset 0 0 0 3px var(--mor-gold-deep);
+}
+.tapi-eta__pin {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid color-mix(in srgb, var(--mor-gold) 22%, transparent);
+}
+.tapi-eta__form {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  background: var(--mor-paper);
+  border: 1px solid var(--mor-border);
+  border-radius: var(--radius-sm);
+  transition: border-color 200ms;
+}
+.tapi-eta__form:focus-within { border-color: var(--mor-charcoal); }
+.tapi-eta__form[hidden] { display: none; }
+/* Excluded from the global field resets in theme-variables.css: those force
+   14px, and an input under 16px makes iOS Safari zoom the page on focus. */
+.tapi-eta__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 42px;
+  padding: 0 var(--space-sm);
+  border: 0;
+  background: transparent;
+  font-family: var(--font-body-family);
+  font-size: var(--fs-base);
+  color: var(--mor-charcoal);
+  letter-spacing: 0.04em;
+}
+.tapi-eta__input:focus { outline: none; }
+.tapi-eta__input::placeholder { font-size: var(--fs-sm); letter-spacing: 0; color: var(--mor-muted); }
+.tapi-eta__btn {
+  flex: 0 0 auto;
+  min-height: 42px;
+  padding: 0 var(--space-md);
+  border: 0;
+  background: none;
+  font-family: var(--font-body-family);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--mor-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.tapi-eta__btn:hover,
+.tapi-eta__btn:focus-visible { color: var(--mor-primary-deep); text-decoration-thickness: 2px; }
+.tapi-eta__btn:disabled { opacity: 0.55; cursor: progress; }
+.tapi-eta__result { min-height: 44px; }
+.tapi-eta__result[hidden] { display: none; }
+.tapi-eta__to {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+  color: var(--mor-charcoal);
+}
+.tapi-eta__to svg { flex: 0 0 auto; color: var(--mor-primary); }
+.tapi-eta__to strong { font-weight: 600; }
+.tapi-eta__btn--change { margin-left: auto; padding: 0 0 0 var(--space-sm); min-height: 32px; }
+.tapi-eta__note {
+  margin: var(--space-2xs) 0 0;
+  padding-left: calc(16px + var(--space-xs));
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  color: var(--mor-text-muted);
+}
+.tapi-eta__note[hidden] { display: none; }
+.tapi-eta__msg { margin: var(--space-xs) 0 0; font-size: var(--fs-xs); line-height: 1.4; color: var(--mor-text-muted); }
+.tapi-eta__msg:empty { display: none; }
+@media (max-width: 749px) {
+  .tapi-eta { padding: var(--space-md); }
+}
+
+/* The ways to pay, under the delivery card (snippets/tapi-pay-icons.liquid). */
+.tapi-pay__label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0 0 var(--space-xs);
+}
+.tapi-pay__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+.tapi-pay__list li { display: inline-flex; }
+.tapi-pay__icon { display: block; width: 38px; height: 24px; }
+.tapi-pay__cod {
+  align-items: center;
+  height: 24px;
+  padding: 0 var(--space-xs);
+  background: var(--mor-paper);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  border-radius: 3px;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--mor-charcoal);
+  white-space: nowrap;
+}
+
 /* How a replacement works (snippets/tapi-replace-steps.liquid). */
 .tapi-steps {
   list-style: none;

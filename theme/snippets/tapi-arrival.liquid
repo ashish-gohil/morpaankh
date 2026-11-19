@@ -1,15 +1,28 @@
-{%- comment -%}
-  "Order today, usually arrives 22 to 27 Nov". Gap 1 of
-  docs/competitor-benchmark-2026-11-16.md, on the product page and in the cart.
+{% doc %}
+  Estimated delivery. style 'card' is the product page card: a three step
+  track (order today, ships from Surat, arrives) and a pincode check, after
+  the owner's reference screenshot of 19 Nov 2026. The default is the one line
+  in the cart. Gap 1 of docs/competitor-benchmark-2026-11-16.md.
 
-  The day counts are theme settings (Delivery estimate), approved by the owner
-  on 18 Nov 2026 from 42 delivered orders out of Surat: 90% arrived within 9
-  days of ordering. Liquid prints today's range so there is no layout shift;
-  the script below recounts it from today in India time, because Shopify
-  serves cached pages and a cached range would drift a day.
+  The general range is theme settings (Delivery estimate), approved by the
+  owner on 18 Nov 2026 from 42 delivered orders: 90% arrived within 9 days.
+  Liquid prints today's range so nothing shifts on load; assets/tapi-arrival.js
+  recounts it in India time, because Shopify serves cached pages, and after a
+  pincode check shows that pincode's own range from Delhivery's transit days
+  (GET /pin/{pin} on the WhatsApp service, never logged).
+
+  Deliberately absent: "ships tomorrow" and "95% ship within 24 hours". Only
+  43% of 65 orders (Jul to Nov 2026) were picked up the day after ordering.
+
+  @param {string} [style] - 'card' for the product page; the cart line otherwise.
+  @param {string} [id] - unique suffix for the pincode input id.
+  @param {string} [cod] - non-blank when COD is live, so a result can say so.
+
+  @example
+  {% render 'tapi-arrival', style: 'card', id: section.id, cod: section.settings.payment_perks %}
 
   Check: node scripts/check-arrival-and-steps.mjs [--render [theme id]]
-{%- endcomment -%}
+{% enddoc %}
 {%- if settings.arrival_show and settings.arrival_max_days > settings.arrival_min_days -%}
   {%- liquid
     assign now_s = 'now' | date: '%s' | plus: 0
@@ -24,24 +37,40 @@
     endif
     assign to_txt = to_s | date: '%-d %b'
   -%}
-  <p class="tapi-arrival" data-arrival data-min="{{ settings.arrival_min_days }}" data-max="{{ settings.arrival_max_days }}">
-    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M1.5 5h10v9h-10zM11.5 8h3.5l2.5 3v3h-6zM5 16.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM14.5 16.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
-    <span>Order today, usually arrives <strong data-arrival-range>{{ from_txt }} to {{ to_txt }}</strong></span>
-  </p>
-  <script>
-    (function () {
-      var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-      var p = {};
-      new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric', day: 'numeric' })
-        .formatToParts(new Date()).forEach(function (x) { p[x.type] = x.value; });
-      var today = Date.UTC(+p.year, +p.month - 1, +p.day);
-      document.querySelectorAll('[data-arrival]').forEach(function (el) {
-        var a = new Date(today + el.dataset.min * 864e5), b = new Date(today + el.dataset.max * 864e5);
-        var same = a.getUTCMonth() === b.getUTCMonth();
-        var t = a.getUTCDate() + (same ? '' : ' ' + M[a.getUTCMonth()]) + ' to ' + b.getUTCDate() + ' ' + M[b.getUTCMonth()];
-        var r = el.querySelector('[data-arrival-range]');
-        if (r && r.textContent !== t) r.textContent = t;
-      });
-    })();
-  </script>
+  {%- capture arrival_data -%}data-arrival data-min="{{ settings.arrival_min_days }}" data-max="{{ settings.arrival_max_days }}" data-extra-min="{{ settings.pin_extra_min }}" data-extra-max="{{ settings.pin_extra_max }}"{%- endcapture -%}
+  {%- if style == 'card' -%}
+    <div class="tapi-eta" {{ arrival_data }}{% if settings.pin_api != blank %} data-pin-api="{{ settings.pin_api | escape }}"{% endif %}{% if cod != blank %} data-cod{% endif %}>
+      <p class="tapi-eyebrow tapi-eta__eyebrow">Estimated delivery</p>
+      <ol class="tapi-eta__track" role="list">
+        <li class="tapi-eta__step"><span class="tapi-eta__dot" aria-hidden="true"></span>Order today</li>
+        <li class="tapi-eta__step"><span class="tapi-eta__dot" aria-hidden="true"></span>Ships from Surat</li>
+        <li class="tapi-eta__step tapi-eta__step--end"><span class="tapi-eta__dot" aria-hidden="true"></span>Arrives <strong data-arrival-range>{{ from_txt }} to {{ to_txt }}</strong></li>
+      </ol>
+      {%- if settings.pin_api != blank -%}
+        <div class="tapi-eta__pin">
+          <form class="tapi-eta__form" data-pin-form novalidate>
+            <label class="visually-hidden" for="TapiPin-{{ id }}">Pincode</label>
+            <input class="tapi-eta__input" id="TapiPin-{{ id }}" type="text" inputmode="numeric" autocomplete="postal-code" maxlength="6" placeholder="Enter pincode for your delivery date">
+            <button class="tapi-eta__btn" type="submit">Check</button>
+          </form>
+          <div class="tapi-eta__result" data-pin-result hidden>
+            <p class="tapi-eta__to">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M4.5 10.5l3.5 3.5 7.5-8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Delivery to <strong data-pin-code></strong><span data-pin-place></span></span>
+              <button class="tapi-eta__btn tapi-eta__btn--change" type="button" data-pin-change>Change</button>
+            </p>
+            <p class="tapi-eta__note" data-pin-cod hidden></p>
+            <p class="tapi-eta__note" data-pin-oda hidden>A remote pincode for our courier, so it can take a little longer.</p>
+          </div>
+          <p class="tapi-eta__msg" data-pin-msg role="status" aria-live="polite"></p>
+        </div>
+      {%- endif -%}
+    </div>
+  {%- else -%}
+    <p class="tapi-arrival" {{ arrival_data }}>
+      <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true" focusable="false"><path d="M1.5 5h10v9h-10zM11.5 8h3.5l2.5 3v3h-6zM5 16.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM14.5 16.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+      <span>Order today, usually arrives <strong data-arrival-range>{{ from_txt }} to {{ to_txt }}</strong><span data-arrival-pin></span></span>
+    </p>
+  {%- endif -%}
+  <script src="{{ 'tapi-arrival.js' | asset_url }}" defer></script>
 {%- endif -%}

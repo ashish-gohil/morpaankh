@@ -1767,10 +1767,21 @@
   ,{
     "name": "Delivery estimate",
     "settings": [
-      { "type": "paragraph", "content": "Shows \"Order today, usually arrives 22 to 27 Nov\" on the product page and in the cart, counted in days from today. Set 18 Nov 2026 from 42 delivered orders: 90% arrived within 9 days of ordering. Re-measure before changing." },
+      { "type": "paragraph", "content": "The estimated delivery card on the product page and \"Order today, usually arrives 22 to 27 Nov\" in the cart, counted in days from today. Set 18 Nov 2026 from 42 delivered orders: 90% arrived within 9 days of ordering. Re-measure before changing." },
       { "type": "checkbox", "id": "arrival_show", "label": "Show the arrival dates", "default": true },
       { "type": "range", "id": "arrival_min_days", "label": "Earliest, days after ordering", "min": 1, "max": 15, "step": 1, "default": 4 },
-      { "type": "range", "id": "arrival_max_days", "label": "Latest, days after ordering", "min": 2, "max": 20, "step": 1, "default": 9 }
+      { "type": "range", "id": "arrival_max_days", "label": "Latest, days after ordering", "min": 2, "max": 20, "step": 1, "default": 9 },
+      { "type": "paragraph", "content": "Pincode check on the product page. A shopper's pincode shows Delhivery's transit days from Surat plus the two allowances below for packing and pickup. Set 19 Nov 2026 from 40 delivered orders: 37 arrived within transit + 5 days of ordering." },
+      { "type": "text", "id": "pin_api", "label": "Pincode check address", "default": "https://dqpboq7r05.execute-api.ap-south-1.amazonaws.com/pin/", "info": "The WhatsApp service's /pin/ route. Leave blank to hide the pincode check." },
+      { "type": "range", "id": "pin_extra_min", "label": "Earliest, days added to courier transit", "min": 0, "max": 7, "step": 1, "default": 1 },
+      { "type": "range", "id": "pin_extra_max", "label": "Latest, days added to courier transit", "min": 1, "max": 10, "step": 1, "default": 5 }
+    ]
+  }
+  ,{
+    "name": "Payment icons",
+    "settings": [
+      { "type": "paragraph", "content": "The payment marks on the product page and in the footer. List only what checkout really takes: the default is what the Razorpay account had switched on when read on 19 Nov 2026 (UPI, so GPay, PhonePe and Paytm; Visa, Mastercard and RuPay; net banking). Amex and Diners are off on that account." },
+      { "type": "text", "id": "payment_icons", "label": "Payment icons", "default": "upi,google_pay,phonepe,paytm,visa,master,rupay,netbanking", "info": "Shopify payment icon names, separated by commas." }
     ]
   }
 ]

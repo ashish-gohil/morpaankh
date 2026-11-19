@@ -1,0 +1,32 @@
+{% doc %}
+  The ways to pay, as marks, under the delivery card on the product page.
+
+  Honest by construction: the names come from Theme settings → Payment icons,
+  whose default lists only what the store's Razorpay account had switched on
+  when read on 19 Nov 2026 (GET /v1/methods): UPI with intent, so GPay,
+  PhonePe and Paytm open straight from checkout; Visa, Mastercard and RuPay
+  cards; net banking. Amex and Diners are OFF on that account, so they are not
+  listed. shop.enabled_payment_types is empty on this store (third-party
+  gateways declare nothing to Shopify), which is why the setting exists.
+  Re-read the account before adding a mark.
+
+  @param {string} [cod] - non-blank when COD is live (COD King), adds the chip.
+
+  @example
+  {% render 'tapi-pay-icons', cod: section.settings.payment_perks %}
+{% enddoc %}
+{%- assign pay_names = settings.payment_icons | remove: ' ' | split: ',' -%}
+{%- if pay_names.size > 0 -%}
+  <div class="tapi-pay">
+    <p class="tapi-eyebrow tapi-pay__label">
+      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+      Safe and secure payments
+    </p>
+    <ul class="tapi-pay__list" role="list" aria-label="Ways to pay">
+      {%- for name in pay_names -%}
+        {%- if name != blank -%}<li>{{ name | payment_type_svg_tag: class: 'tapi-pay__icon' }}</li>{%- endif -%}
+      {%- endfor -%}
+      {%- if cod != blank -%}<li class="tapi-pay__cod">Cash on Delivery</li>{%- endif -%}
+    </ul>
+  </div>
+{%- endif -%}
