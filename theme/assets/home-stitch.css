@@ -20,7 +20,9 @@
 @media (max-width: 749px) {
   .tapi-hero { --hero-h: clamp(38vh, 44vh, 50vh) !important; }
   .tapi-hero__carousel { min-height: 320px !important; }
-  .tapi-hero__overlay { padding-top: clamp(1.8rem, 5vw, 2.6rem) !important; }
+  /* No overlay padding here (removed 2026-11-19, owner): below 990px the hero
+     copy is hidden and tapi-hero.liquid collapses the overlay, so this left a
+     20px empty strip between the image and the wardrobe on phones. */
   /* "Where stories bloom." on ONE line: drop the hard break and size the
      display type to the viewport so it never wraps, for a single premium
      headline instead of two stacked words. */
