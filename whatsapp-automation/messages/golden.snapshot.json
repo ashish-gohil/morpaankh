@@ -2656,7 +2656,7 @@
   },
   "SESSION.replacement_pay_request": {
     "type": "text",
-    "body": "Hello Aarav, thank you for your patience with order #1234.\n\nA size exchange is two courier trips, the pickup and the new delivery, and that comes to [total]. Once we have it we will book the pickup straight away.\n\n[pay_line]\n\nPlease share the payment screenshot here and we will take it from there."
+    "body": "Hello Aarav, thank you. We have received your replacement request for order #1234.\n\nWe will send you a QR code and the total amount payable here shortly. Once the payment is received, we will book the pickup straight away."
   },
   "SESSION.replacement_raised": {
     "type": "text",

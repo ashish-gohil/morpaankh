@@ -147,7 +147,8 @@ const HELP = [
   'Books a reverse pickup of the size M and sends size XL instead.',
   '',
   'A size change is the customer s own choice, so they pay the two-way freight',
-  'first. I ask them, and nothing is booked until you send /replace paid.',
+  'first. I tell you the amount, tell them the QR and amount are coming, and',
+  'book nothing until you send /replace paid.',
   'Add pays:us to skip that and book straight away.',
   '',
   '/replace paid 1234',
@@ -1118,7 +1119,7 @@ export async function onCancel(orderName, deps, adminPhone) {
 }
 
 /**
- * N4. Ask the customer for the two-way freight, then stop.
+ * N4. Hold for the two-way freight, then stop.
  *
  * Nothing is booked. The request sits in AWAITING_PAYMENT until the owner runs
  * `/replace paid <order>`, and expires on its own after payWindowHours because
@@ -1159,30 +1160,32 @@ async function askForPayment(orderId, seq, req, deps, reply, ordNum, now) {
     payBy: until.toISOString(),
   });
 
+  /*
+   * THE AMOUNT GOES TO THE ADMIN ONLY (owner, 28 Nov 2026). The customer is
+   * told the request is in and that the QR code and the total are coming; the
+   * owner sends those by hand. No amount, no QR and no link leaves from here.
+   */
   const phone = req.verifiedPhone;
-  if (!phone) {
-    return reply(`${req.orderName}: nothing booked, and there is no reachable WhatsApp number to ask for the ${rupees(total)} freight. Call them, take it, then /replace paid ${ordNum}.`);
-  }
+  const sent = phone
+    ? await soft('replacePayAsk', () =>
+        sess(deps, phone, 'replacement_pay_request', {
+          customer_name: lazy((l) => langName(l, req.customerName)),
+          order_number: req.orderName,
+        }), { orderId, seq })
+    : null;
+  // A dry run or the allowlist answers { skipped } and reached nobody.
+  const told = sent && !sent.skipped;
 
-  const qr = RULES.replace.upiQrUrl;
-  await soft('replacePayAsk', () =>
-    sess(deps, phone, 'replacement_pay_request', {
-      customer_name: lazy((l) => langName(l, req.customerName)),
-      order_number: req.orderName,
-      total: rupees(total),
-      // Empty QR means the amount still goes out as text: asking for money
-      // with no way to send it is worse than asking without a picture.
-      pay_line: lazy((l) => str(l, qr ? 'payByQr' : 'payByNumber')),
-    }), { orderId, seq });
-  if (qr) {
-    await soft('replacePayQr', () => deps.clients.whatsapp.sendImage({ to: phone, url: qr, caption: `${req.orderName}: ${rupees(total)}` }), { orderId, seq });
-  }
-
-  log.info('replace: waiting for the customer to pay the freight', { orderId, seq, total });
+  log.info('replace: waiting for the customer to pay the freight', { orderId, seq, total, told });
   return reply(
-    `${req.orderName}: NOTHING IS BOOKED yet. I have asked the customer for ${rupees(total)} ` +
-      `(pickup ${rupees(ret)} plus delivery ${rupees(fwd)}). Run /replace paid ${ordNum} when the money arrives. ` +
-      `It expires in ${RULES.replace.payWindowHours} hours and the freight has to be re-quoted after that.`,
+    [
+      `${req.orderName}: NOTHING IS BOOKED yet.`,
+      `Two-way freight: ${rupees(total)} (pickup ${rupees(ret)} plus delivery ${rupees(fwd)}).`,
+      told
+        ? `The customer was told their request is received and that we will send the QR code and the amount shortly. They were NOT sent the amount: send them the QR and ${rupees(total)} yourself.`
+        : `THE CUSTOMER WAS NOT MESSAGED (${!phone ? 'no reachable WhatsApp number' : sent?.skipped ? `the send was skipped: ${sent.skipped}` : 'WhatsApp refused the message'}). Contact them, send the QR and ${rupees(total)}.`,
+      `Run /replace paid ${ordNum} when the money arrives. It expires in ${RULES.replace.payWindowHours} hours and the freight has to be re-quoted after that.`,
+    ].join('\n'),
   );
 }
 

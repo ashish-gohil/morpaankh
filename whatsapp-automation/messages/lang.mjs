@@ -189,8 +189,6 @@ export const STR = {
     describeSize: (sz) => `size ${sz}`,
 
     // --- /replace
-    payByQr: 'You can pay by UPI using the QR below.',
-    payByNumber: 'Please pay by UPI to the number you have for us.',
     theItem: 'the item',
     theReplacement: 'the replacement',
     yourReplacement: 'your replacement',
@@ -263,8 +261,6 @@ export const STR = {
     colourOption: 'रंग',
     describeSize: (sz) => `Size ${sz}`,
 
-    payByQr: 'नीचे दिए QR से आप UPI पर पेमेंट कर सकते हैं।',
-    payByNumber: 'कृपया हमारे उस नंबर पर UPI से पेमेंट करें जो आपके पास है।',
     theItem: 'वह आइटम',
     theReplacement: 'रिप्लेसमेंट',
     yourReplacement: 'आपका रिप्लेसमेंट',

@@ -36,6 +36,18 @@ import { log } from '../log.mjs';
 /* Statuses worth acting on, per leg. Everything else is movement. */
 const REVERSE_BAD = new Set(['RTO_INITIATED', 'RTO_DELIVERED', 'LOST', 'CANCELLED']);
 
+/*
+ * THE FORWARD PARCEL HAS LEFT US. Any of these, not PICKED_UP alone.
+ *
+ * Until 28 Nov 2026 the shipped message waited for PICKED_UP, and Delhivery
+ * never reports that on a forward parcel: the pickup scan is Status "In
+ * Transit", code X-PPOM, "Shipment picked up". Read off all three live
+ * forward waybills (#1206, #1248, #1268), every one went Manifested straight
+ * to In Transit, so no customer was ever told their replacement had shipped.
+ * The test passed because it fed in a "Picked Up" that the courier never sends.
+ */
+const SHIPPED = new Set(['PICKED_UP', 'IN_TRANSIT', 'PENDING', 'OUT_FOR_DELIVERY', 'NDR']);
+
 const deps = () => ({ clients: realClients });
 
 /**
@@ -103,7 +115,15 @@ export async function trackReplacements(now = new Date()) {
         await store.patchRequest(req.orderId, req.seq, { forwardStatus: state, forwardStatusAt: now.toISOString() });
         out.events.push({ orderName: req.orderName, leg: 'forward', state });
 
-        if (state === 'PICKED_UP' && !req.shippedNotifiedAt) await notifyShipped(req, now);
+        /*
+         * Once per waybill, on the move from not collected to collected. A leg
+         * already past pickup when this rule shipped was MISSED, and sending
+         * it now is the owner's call, not the poller's: the stored status is
+         * already a SHIPPED one, so it never qualifies here.
+         */
+        if (SHIPPED.has(state) && !SHIPPED.has(req.forwardStatus) && req.shippedNotifiedAwb !== req.forwardAwb) {
+          await notifyShipped(req, now);
+        }
         if (state === 'DELIVERED') await finishDelivered(req, now);
         if (REVERSE_BAD.has(state)) {
           await soft('forwardBadAlert', () =>
@@ -122,8 +142,9 @@ async function notifyShipped(req, now) {
     log.info('replacement: shipped but no recipient on the request', { orderId: req.orderId, seq: req.seq });
     return;
   }
-  // Recorded FIRST, so a failure below cannot send a second copy.
-  await store.patchRequest(req.orderId, req.seq, { shippedNotifiedAt: now.toISOString() });
+  // Recorded FIRST, so a failure below cannot send a second copy. Keyed on the
+  // waybill, so a parcel booked again under a new one gets its own message.
+  await store.patchRequest(req.orderId, req.seq, { shippedNotifiedAt: now.toISOString(), shippedNotifiedAwb: req.forwardAwb });
   try {
     await tpl(deps(), req.verifiedPhone, 'replacement_shipped', {
       customer_name: lazy((l) => langName(l, req.customerName)),

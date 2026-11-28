@@ -405,12 +405,10 @@ export const RULES = {
      * minutes fresh and the quote is what the customer is being asked to pay:
      * past two days it has to be re-quoted rather than honoured.
      *
-     * upiQrUrl is empty until the owner provides one. Empty means the amount
-     * still goes out, as text, with no image: asking for money with no way to
-     * send it is worse than asking without a picture.
+     * No QR or amount is ever sent automatically (owner, 28 Nov 2026): the
+     * owner sends both by hand, and only the admin sees the figure.
      */
     payWindowHours: 48,
-    upiQrUrl: '',
     maxSwapsPerCommand: 5,
     /*
      * An e-waybill is a separate compliance document this service does not

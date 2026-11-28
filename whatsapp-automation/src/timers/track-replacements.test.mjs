@@ -83,14 +83,73 @@ describe('the reverse leg', () => {
 });
 
 describe('the forward leg', () => {
-  it('tells the CUSTOMER their replacement is on its way, once', async () => {
-    statuses({ REV1: { status: 'Delivered', statusType: 'DL' }, FWD1: { status: 'Picked Up', statusType: 'UD' } });
+  /*
+   * WHAT DELHIVERY ACTUALLY SENDS. A forward parcel never reads "Picked Up":
+   * the pickup scan is In Transit / X-PPOM, read off 59152210002306 on 28 Nov
+   * 2026. The old test fed in "Picked Up", passed, and no customer was told.
+   */
+  const MANIFESTED = { status: 'Manifested', statusType: 'UD', statusCode: 'X-UCI' };
+  const PICKED = { status: 'In Transit', statusType: 'UD', statusCode: 'X-PPOM', instructions: 'Shipment picked up' };
+  const PENDING = { status: 'Pending', statusType: 'UD', statusCode: 'X-IBD3F' };
+  const OFD = { status: 'Dispatched', statusType: 'UD', statusCode: 'X-DDD3FD' };
+  const REV = { status: 'Open', statusType: 'PP' };
+  // One set of fakes per test, so the customer's sent list survives each poll.
+  const poll = async (fwd, awb = 'FWD1') => {
+    if (!clients || !clients.courier.state.has('REV1')) statuses({ REV1: REV });
+    clients.courier.setStatus(awb, fwd);
+    await trackReplacements();
+  };
+  beforeEach(() => { clients = null; });
+
+  it('tells the CUSTOMER their replacement is on its way when Delhivery scans the pickup, once', async () => {
     await openRequest();
-    await trackReplacements();
-    await trackReplacements();
+    await poll(MANIFESTED);
+    expect(toCustomer()).toHaveLength(0);
+    await poll(PICKED);
+    // Every later scan is movement, never a second message.
+    await poll(PICKED);
+    await poll(PENDING);
+    await poll(OFD);
     const mine = toCustomer();
     expect(mine).toHaveLength(1);
     expect(JSON.stringify(mine[0])).toContain('FWD1');
+    expect(mine[0].name).toMatch(/^replacement_shipped/);
+  });
+
+  it('still tells them when the poll missed the pickup scan and first sees a later one', async () => {
+    await openRequest();
+    await poll(OFD);
+    expect(toCustomer()).toHaveLength(1);
+  });
+
+  it('never says "on its way" about a parcel that has already arrived', async () => {
+    await openRequest();
+    await poll({ status: 'Delivered', statusType: 'DL', statusCode: 'EOD-38' });
+    expect(toCustomer()).toHaveLength(0);
+  });
+
+  /*
+   * #1268 on 28 Nov 2026: picked up, stored IN_TRANSIT, nobody told. Sending
+   * to an order like that is the owner's decision, so the poller must not do
+   * it on the parcel's next scan.
+   */
+  it('leaves a leg that was already past pickup before the fix to the owner', async () => {
+    await openRequest();
+    await store.patchRequest(ORDER, 1, { forwardStatus: 'IN_TRANSIT' });
+    await poll(PENDING);
+    await poll(OFD);
+    expect(toCustomer()).toHaveLength(0);
+  });
+
+  it('sends once per tracking number: a new waybill gets its own message', async () => {
+    await openRequest();
+    await poll(PICKED);
+    await store.patchRequest(ORDER, 1, { forwardAwb: 'FWD2', forwardStatus: null });
+    await poll(PICKED, 'FWD2');
+    await poll(PENDING, 'FWD2');
+    const mine = toCustomer();
+    expect(mine).toHaveLength(2);
+    expect(JSON.stringify(mine[1])).toContain('FWD2');
   });
 
   /*

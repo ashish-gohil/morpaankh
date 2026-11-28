@@ -1092,26 +1092,52 @@ describe('a customer-paid replacement collects before it books', () => {
   };
   const bodies = (clients) => clients.whatsapp.sent.map((s) => s.body || '').join(' | ');
 
-  it('books NOTHING and asks the customer for the two-way freight', async () => {
+  it('books NOTHING and tells the customer the QR code and amount are coming', async () => {
     const { clients, deps } = await setup();
     await confirm(deps, '/replace 1234 noor m xl');
 
     expect(bookings(clients)).toEqual([]);
     expect((await req()).state).toBe('AWAITING_PAYMENT');
-    const said = bodies(clients);
-    expect(said).toContain('two courier trips');
+    const customer = said(clients, CUSTOMER);
+    expect(customer).toContain('received your replacement request for order #1234');
+    expect(customer).toContain('QR code and the total amount payable');
     // The owner is told plainly that nothing is booked.
-    expect(said).toContain('NOTHING IS BOOKED');
+    expect(said(clients, ADMIN)).toContain('NOTHING IS BOOKED');
   });
 
-  it('asks for the sum of both quotes, rounded up to the rupee', async () => {
+  /*
+   * Owner, 28 Nov 2026: the charge, and anything built from it, is for the
+   * admin only. The QR and the amount go to the customer by hand.
+   */
+  it('shows the exact two-way freight to the admin and never to the customer', async () => {
     const { clients, deps } = await setup();
     await confirm(deps, '/replace 1234 noor m xl');
     const r = await req();
     // Rounded UP: asking for 184.37 reads as a mistake, and rounding down
     // would collect less than the courier charges.
     expect(r.payAmountInr).toBe(Math.ceil(Number(r.quoteReturnInr) + Number(r.quoteForwardInr)));
-    expect(bodies(clients)).toContain(String(r.payAmountInr.toLocaleString('en-IN')));
+    const fig = (n) => `Rs ${Number(n).toLocaleString('en-IN')}`;
+    const admin = said(clients, ADMIN);
+    expect(admin).toContain(`Two-way freight: ${fig(r.payAmountInr)}`);
+    expect(admin).toContain(`pickup ${fig(r.quoteReturnInr)} plus delivery ${fig(r.quoteForwardInr)}`);
+
+    const toThem = to(clients, CUSTOMER);
+    expect(toThem).toHaveLength(1);
+    const blob = JSON.stringify(toThem);
+    for (const n of [r.payAmountInr, r.quoteReturnInr, r.quoteForwardInr]) expect(blob).not.toContain(fig(n));
+    expect(blob).not.toMatch(/Rs\s?\d|₹|https?:/);
+    expect(toThem.every((m) => m.type !== 'image' && !m.buttons)).toBe(true);
+  });
+
+  it('tells the admin plainly when the customer could not be messaged', async () => {
+    const { clients, deps } = await setup();
+    const real = clients.whatsapp.sendText;
+    clients.whatsapp.sendText = async (a) => {
+      if (a.to === CUSTOMER) throw new Error('131047 re-engagement');
+      return real(a);
+    };
+    await confirm(deps, '/replace 1234 noor m xl');
+    expect(said(clients, ADMIN)).toMatch(/THE CUSTOMER WAS NOT MESSAGED/);
   });
 
   it('books both parcels once the owner says the money arrived', async () => {
@@ -1166,11 +1192,5 @@ describe('a customer-paid replacement collects before it books', () => {
     expect(said(clients, ADMIN)).toMatch(/would not quote|cannot tell the customer what to pay/);
   });
 
-  it('sends the UPI QR when one is configured, and copes without', async () => {
-    RULES.replace.upiQrUrl = 'https://cdn.example.com/upi.png';
-    const { clients, deps } = await setup();
-    await confirm(deps, '/replace 1234 noor m xl');
-    expect(clients.whatsapp.sent.some((s) => s.type === 'image')).toBe(true);
-    RULES.replace.upiQrUrl = '';
-  });
+
 });

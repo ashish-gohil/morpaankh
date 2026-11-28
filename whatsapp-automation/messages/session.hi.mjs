@@ -120,17 +120,15 @@ export const SESSION_HI = {
       'इसलिए यह Cash on delivery पर ही रहेगा। कोई मदद चाहिए हो तो यहीं जवाब दें।',
   },
   /*
-   * The amount is the whole point of this message, so it stays in a variable
-   * and the reason for it stays in words: two courier trips, not a fee.
+   * NO AMOUNT, NO QR, NO LINK (owner, 28 Nov 2026): the owner sends those by
+   * hand. Same words as the English body in session.mjs.
    */
   replacement_pay_request: {
     type: 'text',
     body:
-      'Hello {{customer_name}}, Order {{order_number}} में धैर्य रखने के लिए Thank you।\n\n' +
-      'Size बदलने में कूरियर के दो चक्कर लगते हैं, पिकअप और नई डिलीवरी, और इसका खर्च {{total}} है। ' +
-      'यह हमें मिल जाने पर हम पिकअप तुरंत बुक कर देंगे।\n\n' +
-      '{{pay_line}}\n\n' +
-      'कृपया पेमेंट का स्क्रीनशॉट यहीं भेज दें, आगे का काम हम संभाल लेंगे।',
+      'Hello {{customer_name}}, Thank you। Order {{order_number}} के लिए आपकी रिप्लेसमेंट रिक्वेस्ट हमें मिल गई है।\n\n' +
+      'हम जल्द ही यहीं आपको QR कोड और कुल देय राशि भेजेंगे। ' +
+      'पेमेंट मिलते ही हम पिकअप तुरंत बुक कर देंगे।',
   },
 
   /*

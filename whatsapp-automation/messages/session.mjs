@@ -152,18 +152,19 @@ export const SESSION = {
    * expense while the record said the customer was paying.
    *
    * Free-form rather than a template, because it has to arrive in the
-   * conversation the owner is already having about the exchange, and because
-   * the amount is per-request. The window is open by definition: the customer
-   * asked for this exchange.
+   * conversation the owner is already having about the exchange. The window
+   * is open by definition: the customer asked for this exchange.
+   *
+   * NO AMOUNT, NO QR, NO LINK (owner, 28 Nov 2026). The owner sends the QR
+   * code and the total by hand, so this only confirms the request and says
+   * they are coming. The exact two-way freight goes to the admin, never here.
    */
   replacement_pay_request: {
     type: 'text',
     body:
-      'Hello {{customer_name}}, thank you for your patience with order {{order_number}}.\n\n' +
-      'A size exchange is two courier trips, the pickup and the new delivery, and that comes to ' +
-      '{{total}}. Once we have it we will book the pickup straight away.\n\n' +
-      '{{pay_line}}\n\n' +
-      'Please share the payment screenshot here and we will take it from there.',
+      'Hello {{customer_name}}, thank you. We have received your replacement request for order {{order_number}}.\n\n' +
+      'We will send you a QR code and the total amount payable here shortly. ' +
+      'Once the payment is received, we will book the pickup straight away.',
   },
 
   /*
