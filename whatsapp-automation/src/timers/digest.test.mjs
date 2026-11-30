@@ -8,8 +8,9 @@
  * clients/email.test.mjs), soft() logged it and carried on, and there was no
  * route left: the digest was simply gone, with one ERROR line as its trace.
  *
- * Two things are pinned here: one SES call per recipient, and a WhatsApp
- * attempt when no email lands.
+ * Pinned here: ONE email a day however many inboxes are listed, the second
+ * inbox only as a fallback, one send however often the timer fires, and a
+ * WhatsApp attempt when no email lands.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { config } from '../config.mjs';
@@ -56,15 +57,34 @@ afterEach(() => {
 });
 
 describe('the daily digest, when the owner window is shut', () => {
-  it('emails each recipient on its own send, never one joined address', async () => {
+  it('sends one email, to the first inbox only', async () => {
     const { ses, wa } = setup();
     const out = await handler();
 
     expect(out.ok).toBe(true);
-    expect(ses.sent.map((e) => e.to)).toEqual(['one@example.com', 'two@example.com']);
-    // The bug: a single call carrying both, which SES refuses outright.
-    expect(ses.sent.some((e) => String(e.to).includes(','))).toBe(false);
+    // Never both, and never one joined address, which SES refuses outright.
+    expect(ses.sent.map((e) => e.to)).toEqual(['one@example.com']);
     // Email landed, so the metered marketing template is not spent.
+    expect(wa.sent).toHaveLength(0);
+  });
+
+  it('uses the second inbox only when the first is not accepted', async () => {
+    const { ses, wa } = setup();
+    const send = ses.send.bind(ses);
+    ses.send = async (m) => (m.to === 'one@example.com' ? { skipped: 'email-suppressed' } : send(m));
+    await handler();
+
+    expect(ses.sent.map((e) => e.to)).toEqual(['two@example.com']);
+    expect(wa.sent).toHaveLength(0);
+  });
+
+  it('sends nothing more when the timer fires twice on one day', async () => {
+    const { ses, wa } = setup();
+    await handler();
+    const again = await handler();
+
+    expect(again.skipped).toBe('already-sent-today');
+    expect(ses.sent).toHaveLength(1);
     expect(wa.sent).toHaveLength(0);
   });
 

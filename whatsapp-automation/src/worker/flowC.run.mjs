@@ -54,6 +54,23 @@ async function ndrHandoff(deps, n, orderId, what) {
   log.warn('flowC ndr: no waybill, handed to a person', { orderId, what });
 }
 
+/**
+ * The courier call threw: tell the customer a person will, tell the owner why.
+ *
+ * "Package in incorrect status" is Delhivery declining for the parcel's own
+ * state, for example EOD-6O, a cancellation confirmed by code (#1266,
+ * 2026-11-29). The owner alert IS the whole response to that, so it logs as a
+ * warning: at error level the reporter sent the same event again, by WhatsApp
+ * and to every alert inbox. Any other refusal may be our own fault (a body
+ * Delhivery will not accept) and still pages.
+ */
+async function ndrFailed(deps, n, orderId, what, e) {
+  const status = /incorrect status/i.test(e.message);
+  await soft('ndrFailedMsg', () => sess(deps, n.verifiedPhone, 'ndr_handoff', {}), { orderId });
+  await ownerAlert(deps, n.name, `NDR ${what} ${status ? 'refused by Delhivery (the parcel status does not allow it)' : 'request failed'}, customer told a person will call`);
+  (status ? log.warn : log.error)(`flowC ${what} failed`, { orderId, err: e.message });
+}
+
 // ---- NDR --------------------------------------------------------------------
 /**
  * A delivery attempt failed.
@@ -155,9 +172,7 @@ export async function onNdrReattempt(orderId, deps) {
     await sess(deps, n.verifiedPhone, 'ndr_reattempt_ok', {});
     await deps.clients.shopify.tagsAdd(n.gid, ['wa-ndr-reattempt']);
   } catch (e) {
-    await soft('ndrReattemptHandoff', () => sess(deps, n.verifiedPhone, 'ndr_handoff', {}), { orderId });
-    await ownerAlert(deps, n.name, 'NDR re-attempt request failed, customer told a person will call');
-    log.error('flowC re-attempt failed', { orderId, err: e.message });
+    await ndrFailed(deps, n, orderId, 're-attempt', e);
   }
 }
 
@@ -207,8 +222,7 @@ export async function onAddressText(orderId, text, deps) {
       await sess(deps, n.verifiedPhone, 'ndr_address_saved', {});
       await deps.clients.shopify.tagsAdd(n.gid, ['wa-ndr-address']);
     } catch (e) {
-      await soft('ndrAddressHandoff', () => sess(deps, n.verifiedPhone, 'ndr_handoff', {}), { orderId });
-      await ownerAlert(deps, n.name, 'NDR address edit failed, customer told a person will call');
+      await ndrFailed(deps, n, orderId, 'address edit', e);
     }
     await clearAwaiting(n.verifiedPhone);
   } else if (res.status === 'different') {

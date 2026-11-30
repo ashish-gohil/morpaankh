@@ -16,7 +16,8 @@ import { allSubRecs } from '../store/subscriberOffer.mjs';
 import { listOpen } from '../store/replace.mjs';
 import { windowOpen, waCounts } from '../store/phoneProfile.mjs';
 import { RULES } from '../../messages/rules.mjs';
-import { istParts, fromISTWall, addDays, formatISTDate } from '../lib/time.mjs';
+import { istParts, istDayKey, fromISTWall, addDays, formatISTDate } from '../lib/time.mjs';
+import { markSeen } from '../store/dedupe.mjs';
 import { log } from '../log.mjs';
 import { dlqDepth } from '../queue.mjs';
 
@@ -187,6 +188,16 @@ export const handler = async () => {
   const vars = { date: formatISTDate(yStart), summary: line };
 
   /*
+   * ONE DIGEST A DAY. EventBridge delivers at least once, so a second run is
+   * possible. Claimed here, after every read that can throw, so a run that
+   * failed on a read is retried and a run that reached the sends is not.
+   */
+  if (!(await markSeen('digest', istDayKey(now)))) {
+    log.warn('digest: already sent today, not sending again', {});
+    return { ok: true, skipped: 'already-sent-today' };
+  }
+
+  /*
    * THE DIGEST IS THE ONE OWNER MESSAGE THAT MAY GO BY EMAIL INSTEAD.
    *
    * ops_digest is MARKETING, as Meta categorised it, so this was about 30
@@ -216,17 +227,18 @@ export const handler = async () => {
       html: `<p><strong>${formatISTDate(yStart)}</strong></p><p>${line}</p>`,
     };
     /*
-     * ONE SES CALL PER RECIPIENT, as pnl/deliver.mjs already does for the
-     * workbook, so a dud address cannot take the other one down with it. That
-     * matters at one or two emails a day: SES judges a sender on its bounce
-     * RATE, where a single bad address is a double-digit percentage of the day.
-     *
-     * This used to pass `pnlEmailTo.join(',')` as one address. SES refused the
-     * whole send with "Illegal address" and the digest silently went nowhere.
+     * ONE EMAIL A DAY (owner, 2026-11-30). PNL_EMAIL_TO holds two inboxes and
+     * the same person reads both, so one run arrived as two identical mails.
+     * The rest of the list is a fallback: it is tried only when the address
+     * before it was not accepted. One address per call, never a joined list,
+     * which SES refuses whole (2026-11-14).
      */
     for (const addr of config.pnlEmailTo) {
       const r = await soft('digestEmail', () => realClients.email.send({ to: addr, ...parts }), {});
-      if (r && !r.skipped) emailed += 1;
+      if (r && !r.skipped) {
+        emailed += 1;
+        break;
+      }
     }
   }
 

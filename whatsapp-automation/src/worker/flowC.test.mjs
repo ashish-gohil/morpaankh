@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { config } from '../config.mjs';
 import { _resetMemory } from '../store/table.mjs';
 import { _resetTimers, _peekTimers } from '../timers/schedule.mjs';
@@ -250,6 +250,20 @@ describe('Flow C: Delhivery refuses the action after accepting the request', () 
     await C.onNdrReattempt('12345', deps);
 
     expect(clients.whatsapp.sent.some((s) => s.type === 'template' && /ops_alert/.test(s.name || ''))).toBe(true);
+  });
+
+  it('does not page a second time for a status refusal, and still pages for any other', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const paged = () => err.mock.calls.filter(([l]) => /flowC re-attempt failed/.test(l)).length;
+    const { clients, deps } = setup();
+    refuse(clients);
+    await C.onNdrReattempt('12345', deps);
+    expect(paged()).toBe(0);
+
+    clients.courier.ndrAction = async () => { throw new Error('delhivery refused RE-ATTEMPT on 1: Invalid data provided (UPL9)'); };
+    await C.onNdrReattempt('12345', deps);
+    expect(paged()).toBe(1);
+    err.mockRestore();
   });
 
   it('does not claim the courier has a new address when the edit was refused', async () => {
