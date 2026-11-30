@@ -227,11 +227,11 @@ export const handler = async () => {
       html: `<p><strong>${formatISTDate(yStart)}</strong></p><p>${line}</p>`,
     };
     /*
-     * ONE EMAIL A DAY (owner, 2026-11-30). PNL_EMAIL_TO holds two inboxes and
-     * the same person reads both, so one run arrived as two identical mails.
-     * The rest of the list is a fallback: it is tried only when the address
-     * before it was not accepted. One address per call, never a joined list,
-     * which SES refuses whole (2026-11-14).
+     * ONE EMAIL A DAY (owner, 2026-11-30). PNL_EMAIL_TO held two inboxes read
+     * by the same person, so one run arrived as two identical mails. Any
+     * further address is a fallback: it is tried only when the one before it
+     * was not accepted. One address per call, never a joined list, which SES
+     * refuses whole (2026-11-14).
      */
     for (const addr of config.pnlEmailTo) {
       const r = await soft('digestEmail', () => realClients.email.send({ to: addr, ...parts }), {});

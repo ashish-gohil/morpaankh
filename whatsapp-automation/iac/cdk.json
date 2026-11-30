@@ -13,7 +13,7 @@
     "shopDomain": "yaaijv-6p.myshopify.com",
     "publicBaseUrl": "https://dqpboq7r05.execute-api.ap-south-1.amazonaws.com",
     "graphVersion": "v25.0",
-    "alertEmail": "morpaankh.collection@gmail.com,ashishgohil148@gmail.com",
+    "alertEmail": "ashishgohil148@gmail.com",
     "dryRun": false,
     "sendAllowlist": "",
     "ownerAlertPhones": "+917048459816",
@@ -58,7 +58,7 @@
     "replaceMode": "live",
     "pnlEnabled": true,
     "pnlAdminPhones": "",
-    "pnlEmailTo": "morpaankh.collection@gmail.com,ashishgohil148@gmail.com",
+    "pnlEmailTo": "ashishgohil148@gmail.com",
     "metaAdAccountId": "1046985611096981",
     "_pnlNote": "LIVE from 2026-11-03. Reads a month of live orders and messages the OWNER only, never a customer. pnlAdminPhones empty means replaceAdminPhones, which means ownerAlertPhones. Run `npm run pnl:layer` before any cdk synth, diff or deploy: synth refuses without the exceljs layer."
   }
