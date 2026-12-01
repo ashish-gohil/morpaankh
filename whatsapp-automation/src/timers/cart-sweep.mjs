@@ -40,7 +40,7 @@ import { log } from '../log.mjs';
  *
  * ORDER OF WORK IS DELIBERATE. Age and the already-started check run FIRST,
  * against rows we already hold, and only what survives costs a Shopify call.
- * This runs every five minutes against rows that live for three days, so
+ * This runs every five minutes against rows that outlive their window by days, so
  * resolving variants up front would mean paying for the same expired carts
  * roughly eight hundred times a day.
  *
@@ -57,7 +57,7 @@ async function collectCaptured(clients, now, r, out) {
      * ever cares about captures young enough to still be eligible. A little
      * slack past maxCheckoutAgeHours so a row that just aged out is still read
      * and its skip reason still recorded, which is what the capture row's own
-     * three day TTL exists for.
+     * longer TTL allows.
      */
     const sinceISO = new Date(now.getTime() - (r.maxCheckoutAgeHours + 2) * 3600 * 1000).toISOString();
     rows = await listCaptures(sinceISO);
@@ -68,7 +68,7 @@ async function collectCaptured(clients, now, r, out) {
   out.captured = { rows: rows.length, eligible: 0 };
 
   /*
-   * Silent, not counted as a skip. A capture is kept for three days but is
+   * Silent, not counted as a skip. A capture is kept for the whole sequence but is
    * only actionable for maxCheckoutAgeHours, so most rows here are expected to
    * be out of range and counting them would bury the real skip reasons.
    */

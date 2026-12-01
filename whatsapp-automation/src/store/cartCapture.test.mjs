@@ -7,6 +7,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { _resetMemory } from './table.mjs';
 import { putCapture, getCapture } from './cartCapture.mjs';
+import { RULES } from '../../messages/rules.mjs';
+import { sequenceEnd, sequenceTimes } from '../domain/cart.mjs';
 
 const TOKEN = 'Z2NwLWFzaWEtc291dGgx';
 const SHOPPER = '+919637361371';
@@ -51,5 +53,14 @@ describe('putCapture', () => {
     const row = await getCapture(id);
     expect(row.phone).toBe(SHOPPER);
     expect(row.verifiedBy).toBe('checkout-webhook');
+  });
+
+  it('outlives every message that reads the bag again, the code message included', async () => {
+    // The latest a sequence can start: the bag was nearly too old when message 1 went.
+    const capturedAt = new Date('2026-11-20T12:00:00Z');
+    const seqAt = new Date(capturedAt.getTime() + RULES.cartRecovery.maxCheckoutAgeHours * 3600 * 1000);
+    const { expiresAt } = await getCapture(await putCapture({ token: TOKEN, phone: SHOPPER, items, now: capturedAt }));
+    expect(expiresAt * 1000).toBeGreaterThan(sequenceTimes(seqAt, RULES).thirdAt.getTime());
+    expect(expiresAt * 1000).toBeGreaterThan(sequenceEnd({ seqAt: seqAt.toISOString() }, RULES).getTime());
   });
 });

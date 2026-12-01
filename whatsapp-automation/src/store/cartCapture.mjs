@@ -11,10 +11,11 @@
  *
  * These rows are a QUEUE, not a history. The recovery record that Flow R
  * creates from one lives under CART#<id>/REC with its own retention; this row
- * only has to survive long enough for the sweep to see it, so it carries a
- * short TTL and nothing downstream reads it again.
+ * is the BAG, and every message of the sequence reads it again, so it lives
+ * for as long as that sequence can run and no longer.
  */
 import { table } from './table.mjs';
+import { RULES } from '../../messages/rules.mjs';
 // The id scheme belongs to the domain, which must not import this file back:
 // see the checkJs note in src/domain/cartCapture.mjs.
 import { captureIdFor, tokenFromCaptureId } from '../domain/cartCapture.mjs';
@@ -23,14 +24,20 @@ const pk = (token) => `CAPCART#${token}`;
 const SK = 'CAP';
 
 /*
- * Three days, deliberately longer than the 12 hour eligibility window.
+ * AS LONG AS THE SEQUENCE CAN STILL SPEAK, worked out from the rules so the two
+ * cannot drift. readCheckout() reads this row again before messages 2 and 3 and
+ * when a parked message is delivered, so it must outlive the whole sequence.
  *
- * The row has to outlive the window it is eligible in, or a cart that aged out
- * overnight would vanish before the sweep could record WHY it was skipped, and
- * the same shopper's next capture would look like a first sighting.
+ * It used to be a flat three days, and the code message goes 72 hours after a
+ * first message that itself goes 20 minutes or more after the capture: the row
+ * was always gone by then. Six carts reached their third message between 22 and
+ * 25 Nov 2026 and five of them ended as `checkout-gone`, silently.
+ *
+ * The last 24 hours are slack for a message moved to the next send window.
  */
-const TTL_DAYS = 3;
-const ttl = (now = new Date()) => Math.floor(now.getTime() / 1000) + TTL_DAYS * 86400;
+const r = RULES.cartRecovery;
+const TTL_HOURS = r.maxCheckoutAgeHours + r.thirdAfterHours + r.codeValidHours + 24;
+const ttl = (now = new Date()) => Math.floor(now.getTime() / 1000) + TTL_HOURS * 3600;
 
 /**
  * Save, or refresh, one captured cart.
