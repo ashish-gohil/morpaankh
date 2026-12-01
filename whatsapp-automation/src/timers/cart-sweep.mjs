@@ -22,7 +22,7 @@
 import { config } from '../config.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import { realClients } from '../clients/index.mjs';
-import { normalizeCheckout, cartEligible } from '../domain/cart.mjs';
+import { normalizeCheckout, cartEligible, canRestart } from '../domain/cart.mjs';
 import { capturedToCheckout, variantGidsOf } from '../domain/cartCapture.mjs';
 import { listCaptures } from '../store/cartCapture.mjs';
 import { getRec } from '../store/cartRecovery.mjs';
@@ -79,7 +79,8 @@ async function collectCaptured(clients, now, r, out) {
 
   const pending = [];
   for (const row of inWindow) {
-    if (await getRec(row.id)) continue; // already in flight, finished or stopped
+    const rec = await getRec(row.id);
+    if (rec && !canRestart(rec, row.capturedAt)) continue; // already in flight, finished or stopped
     pending.push(row);
   }
   if (!pending.length) return [];
@@ -169,7 +170,8 @@ export async function sweepAbandonedCarts(clients = realClients, now = new Date(
     seenPhone.add(n.verifiedPhone);
 
     // Already in flight, finished, or deliberately stopped.
-    if (await getRec(n.numericId)) {
+    const rec = await getRec(n.numericId);
+    if (rec && !canRestart(rec, n.createdAt)) {
       note('already-started');
       continue;
     }

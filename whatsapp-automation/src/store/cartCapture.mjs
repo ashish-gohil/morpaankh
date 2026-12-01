@@ -19,6 +19,7 @@ import { RULES } from '../../messages/rules.mjs';
 // The id scheme belongs to the domain, which must not import this file back:
 // see the checkJs note in src/domain/cartCapture.mjs.
 import { captureIdFor, tokenFromCaptureId } from '../domain/cartCapture.mjs';
+import { isPartialAdvance } from '../domain/cart.mjs';
 
 const pk = (token) => `CAPCART#${token}`;
 const SK = 'CAP';
@@ -38,6 +39,8 @@ const SK = 'CAP';
 const r = RULES.cartRecovery;
 const TTL_HOURS = r.maxCheckoutAgeHours + r.thirdAfterHours + r.codeValidHours + 24;
 const ttl = (now = new Date()) => Math.floor(now.getTime() / 1000) + TTL_HOURS * 3600;
+
+const partial = (a) => isPartialAdvance({ codkAmountType: a?._codkAmountType, codkAmountValue: a?._codkAmountValue });
 
 /**
  * Save, or refresh, one captured cart.
@@ -75,8 +78,15 @@ export async function putCapture({
   now = new Date(),
 }) {
   const id = captureIdFor(token);
-  const prior = verifiedBy ? null : await table.get(pk(token), SK);
-  const keep = prior?.verifiedBy ? { verifiedBy: prior.verifiedBy, phone: prior.phone } : {};
+  const prior = await table.get(pk(token), SK);
+  const keep = !verifiedBy && prior?.verifiedBy ? { verifiedBy: prior.verifiedBy, phone: prior.phone } : {};
+  /*
+   * COD KING'S "PAY A PART NOW" REPLACES THE BAG with lines priced at the
+   * advance, which Flow R refuses because it cannot be priced. The bag they
+   * actually chose was captured at the OTP, minutes earlier, so that one stays
+   * and only the clock moves. With no earlier bag the refusal stands.
+   */
+  const bag = prior && partial(attrs) && !partial(prior.attrs) ? { items: prior.items, attrs: prior.attrs } : {};
   await table.put({
     PK: pk(token),
     SK,
@@ -99,6 +109,7 @@ export async function putCapture({
     capturedAt: now.toISOString(),
     expiresAt: ttl(now),
     ...keep,
+    ...bag,
   });
   return id;
 }

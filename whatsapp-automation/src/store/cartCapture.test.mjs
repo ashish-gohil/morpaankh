@@ -63,4 +63,25 @@ describe('putCapture', () => {
     expect(expiresAt * 1000).toBeGreaterThan(sequenceTimes(seqAt, RULES).thirdAt.getTime());
     expect(expiresAt * 1000).toBeGreaterThan(sequenceEnd({ seqAt: seqAt.toISOString() }, RULES).getTime());
   });
+
+  it('keeps the bag they chose when COD King swaps it for an advance-priced one', async () => {
+    const advance = { _codkAmountType: 'percentage', _codkAmountValue: '5.0' };
+    const swapped = [{ id: 'gid://shopify/ProductVariant/99', qty: 1 }];
+    const id = await putCapture({ token: TOKEN, phone: SHOPPER, items, now: new Date('2026-11-20T06:00:00Z') });
+    await putCapture({
+      token: TOKEN, phone: SHOPPER, items: swapped, attrs: advance, source: 'checkout-webhook', verifiedBy: 'checkout-webhook', now: new Date('2026-11-20T06:05:00Z'),
+    });
+    const row = await getCapture(id);
+    expect(row.items).toEqual(items);
+    expect(row.attrs).toEqual({});
+    // Only the bag is kept: the clock moves and Shopify's proof is taken.
+    expect(row.capturedAt).toBe('2026-11-20T06:05:00.000Z');
+    expect(row.verifiedBy).toBe('checkout-webhook');
+
+    // A full online payment is not an advance, and no earlier bag means nothing to keep.
+    await putCapture({ token: TOKEN, phone: SHOPPER, items: swapped, attrs: { ...advance, _codkAmountValue: '100.0' } });
+    expect((await getCapture(id)).items).toEqual(swapped);
+    const alone = await putCapture({ token: `${TOKEN}b`, phone: SHOPPER, items: swapped, attrs: advance });
+    expect((await getCapture(alone)).attrs).toEqual(advance);
+  });
 });

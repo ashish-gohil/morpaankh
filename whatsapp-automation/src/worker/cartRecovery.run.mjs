@@ -20,7 +20,7 @@ import { CART_RECOVERY_TITLE } from '../clients/shopify.mjs';
 import { RULES } from '../../messages/rules.mjs';
 import {
   normalizeCheckout, cartEligible, computeCartOffer, personalCodeName, cartCode,
-  sequenceTimes, sequenceEnd, formatExpiresAt, formatTimeLeft, shopperKeys, sameShopper, identityKeys,
+  sequenceTimes, sequenceEnd, formatExpiresAt, formatTimeLeft, shopperKeys, sameShopper, identityKeys, canRestart,
 } from '../domain/cart.mjs';
 import { capturedToCheckout, variantGidsOf, isCapturedId } from '../domain/cartCapture.mjs';
 import { getCapture, putCapture } from '../store/cartCapture.mjs';
@@ -301,12 +301,26 @@ export async function onFirst(checkoutId, deps) {
   const n = normalizeCheckout(raw);
   const eligible = cartEligible(n, { now, startAt: config.flows.R.startAt, rules: RULES });
 
+  /*
+   * They touched the bag between the sweep and now, so the twenty minutes have
+   * started again. Not a verdict: recording one here would end the flow for
+   * somebody who is still shopping, and the next sweep asks again anyway.
+   */
+  if (eligible.reason === 'too-fresh') return log.info('cart: still shopping, waiting', { checkoutId });
+
   // From here on every exit is recorded, so the sweep stops re-enqueueing it.
   const { created } = await ensureRec(checkoutId, { phone: n?.verifiedPhone || null, name: n?.name || null }, now);
   if (!created) {
     const existing = await getRec(checkoutId);
-    // An SQS redelivery or a second sweep enqueue. One message 1, ever.
-    if (existing?.firstSentAt || existing?.outcome) {
+    if (canRestart(existing, n?.createdAt)) {
+      /*
+       * kindAt moves with it: attribution and the stop-on-order read records
+       * by that date, and a fortnight-old one would be outside their window.
+       */
+      log.info('cart: back on a bag we refused before, asking again', { checkoutId, was: existing.outcome });
+      await patchRec(checkoutId, { outcome: null, outcomeAt: null, skipReason: null, phone: n.verifiedPhone, kindAt: now.toISOString() });
+    } else if (existing?.firstSentAt || existing?.outcome) {
+      // An SQS redelivery or a second sweep enqueue. One message 1, ever.
       return log.info('cart: already handled', { checkoutId, outcome: existing.outcome });
     }
   }

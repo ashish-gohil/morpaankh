@@ -220,6 +220,38 @@ export function cartEligible(n, { now, startAt, rules }) {
   return { ok: true };
 }
 
+/*
+ * Verdicts about a MOMENT, not about the person: each can be false the next
+ * time the same bag is abandoned.
+ *
+ * Deliberately absent: already-ordered (the checkout of an order that has been
+ * placed can still send updates), opted-out, recovered, and everything that
+ * follows a message, which is what `firstSentAt` below covers.
+ */
+const RETRYABLE = new Set([
+  'bag-below-minimum', 'public-offer-better', 'no-public-codes', 'cooldown', 'marketing-cap', 'subscriber-offer-live',
+  'unverified-capture', 'undeliverable', 'template-unusable', 'sold-out', 'too-old', 'no-items', 'no-value', 'partial-advance',
+]);
+
+/**
+ * Has the shopper come back to a bag that was refused, and never messaged?
+ *
+ * A CART TOKEN OUTLIVES THE VERDICT. Shopify keeps one token for at least two
+ * weeks, so a returning shopper lands on the record their last visit left, and
+ * one refusal used to silence that bag for good. Measured: a bag refused on
+ * 6 Nov 2026 was back, OTP verified, under the same token on 20 Nov.
+ *
+ * `seenAt` is when they were last seen holding it. It has to be later than the
+ * verdict, so one visit is judged once and the sweep cannot loop on it.
+ *
+ * @param {any} rec the REC row
+ * @param {string|undefined} seenAt
+ */
+export const canRestart = (rec, seenAt) => Boolean(
+  rec?.outcomeAt && !rec.firstSentAt && RETRYABLE.has(rec.outcome)
+  && new Date(seenAt || 0).getTime() > new Date(rec.outcomeAt).getTime(),
+);
+
 export const roundUpTo = (x, step) => Math.ceil(x / step) * step;
 export const roundDownTo = (x, step) => Math.floor(x / step) * step;
 

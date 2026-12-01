@@ -5,7 +5,7 @@ import { withinWindow } from '../lib/time.mjs';
 import {
   normalizeCheckout, properFirstName, isPartialAdvance, cartEligible, computeCartOffer,
   bestPublicSavingPaise, personalCodeName, codeDigits, cartCode, sequenceTimes, sequenceEnd, tierMaxPaise,
-  formatExpiresAt, formatTimeLeft,
+  formatExpiresAt, formatTimeLeft, canRestart,
 } from './cart.mjs';
 
 // The three live public codes, in the shape shopify.publicCodeDiscounts() returns.
@@ -367,5 +367,31 @@ describe('the customer-facing time words', () => {
     expect(formatTimeLeft(117 * 60000)).toBe('1 hour 55 minutes');
     expect(formatTimeLeft(60 * 60000)).toBe('1 hour');
     expect(formatTimeLeft(-5000)).toBe('0 minutes');
+  });
+});
+
+describe('canRestart: a returning shopper, the same cart token', () => {
+  const at = '2026-11-06T06:02:00Z';
+  const later = '2026-11-20T06:23:00Z';
+  const rec = (over = {}) => ({ outcome: 'bag-below-minimum', outcomeAt: at, ...over });
+
+  it('asks again when they come back to a bag that was refused and never messaged', () => {
+    expect(canRestart(rec(), later)).toBe(true);
+    for (const outcome of ['cooldown', 'marketing-cap', 'unverified-capture']) expect(canRestart(rec({ outcome }), later)).toBe(true);
+  });
+
+  it('judges one visit once, so the sweep cannot loop on a verdict', () => {
+    expect(canRestart(rec(), at)).toBe(false);
+    expect(canRestart(rec(), '2026-11-06T05:30:00Z')).toBe(false);
+    expect(canRestart(rec(), undefined)).toBe(false);
+  });
+
+  it('never reopens an order, a STOP, or anything that was messaged', () => {
+    for (const outcome of ['already-ordered', 'completed', 'opted-out', 'recovered', 'waiting-window', 'shadow']) {
+      expect(canRestart(rec({ outcome }), later)).toBe(false);
+    }
+    expect(canRestart(rec({ firstSentAt: at }), later)).toBe(false);
+    expect(canRestart(rec({ outcome: undefined }), later)).toBe(false);
+    expect(canRestart(null, later)).toBe(false);
   });
 });

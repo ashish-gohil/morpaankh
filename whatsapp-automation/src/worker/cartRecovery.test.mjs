@@ -11,8 +11,9 @@ import { _resetSecrets } from '../secrets.mjs';
 import { makeFakeClients } from '../clients/fakes/index.mjs';
 import { fromISTWall } from '../lib/time.mjs';
 import { setOptOut, setUndeliverable, touchInbound, markMarketing, canSendMarketing } from '../store/phoneProfile.mjs';
-import { getRec, getPhoneLock, lockPhone, getCartLinkMap, getParked } from '../store/cartRecovery.mjs';
+import { getRec, getPhoneLock, lockPhone, getCartLinkMap, getParked, ensureRec, patchRec, allRecs } from '../store/cartRecovery.mjs';
 import { getCapture, putCapture } from '../store/cartCapture.mjs';
+import { sweepAbandonedCarts } from '../timers/cart-sweep.mjs';
 import * as R from './cartRecovery.run.mjs';
 
 const NOW = fromISTWall(2026, 9, 12, 12, 0); // 12:00 IST, inside 09:30-22:30
@@ -1537,6 +1538,40 @@ describe('a captured cart Shopify will not vouch for', () => {
     expect(out.sent).toBe(true);
     expect(templates(clients.whatsapp)).toHaveLength(1);
     expect((await getRec(id)).outcome).toBeUndefined();
+  });
+
+  it('messages a shopper who returns to a bag an old verdict had closed', async () => {
+    const { id, clients, deps } = await captured({ verifiedBy: 'checkout-webhook' });
+    const fortnight = new Date(NOW.getTime() - 14 * 86400000);
+    await ensureRec(id, { phone: PHONE }, fortnight);
+    await patchRec(id, { outcome: 'bag-below-minimum', outcomeAt: fortnight.toISOString() });
+
+    expect((await sweepAbandonedCarts(clients, NOW)).enqueued).toEqual([id]);
+    expect((await R.onFirst(id, deps)).sent).toBe(true);
+    const rec = await getRec(id);
+    expect(rec.outcome).toBeNull();
+    // Found by the stop-on-order and attribution reads, which go by this date.
+    expect((await allRecs(new Date(NOW.getTime() - 3600000).toISOString())).map((x) => x.checkoutId)).toContain(id);
+    // And only once: the next sweep leaves it alone.
+    expect((await sweepAbandonedCarts(clients, NOW)).enqueued).toEqual([]);
+  });
+
+  it('does not reopen a bag whose order was placed', async () => {
+    const { id, clients, deps } = await captured({ verifiedBy: 'checkout-webhook' });
+    const before = new Date(NOW.getTime() - 3 * 86400000);
+    await ensureRec(id, { phone: PHONE }, before);
+    await patchRec(id, { outcome: 'already-ordered', outcomeAt: before.toISOString() });
+    expect((await sweepAbandonedCarts(clients, NOW)).enqueued).toEqual([]);
+    await R.onFirst(id, deps);
+    expect(clients.whatsapp.sent).toHaveLength(0);
+  });
+
+  it('a bag touched between the sweep and the worker is waited for, not closed', async () => {
+    const { id, clients, deps } = await captured({ verifiedBy: 'checkout-webhook' });
+    await R.onFirst(id, { ...deps, now: new Date(NOW.getTime() - 10 * 60000) }); // 15 minutes old
+    expect(await getRec(id)).toBeFalsy();
+    expect(clients.whatsapp.sent).toHaveLength(0);
+    expect((await R.onFirst(id, deps)).sent).toBe(true);
   });
 
   it('a storefront row cannot claim the owner: verifiedBy only comes from the server', async () => {
