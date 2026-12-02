@@ -27,7 +27,7 @@ import { getCapture, putCapture } from '../store/cartCapture.mjs';
 import { itemLine, heroImageUrl } from '../domain/order.mjs';
 import { formatINR } from '../lib/money.mjs';
 import { randomToken } from '../lib/ids.mjs';
-import { withinWindow, nextWindowTime, addHours } from '../lib/time.mjs';
+import { withinWindow, nextWindowTime, addHours, addDays, withinDays } from '../lib/time.mjs';
 import {
   getRec, ensureRec, patchRec, setOutcome, cartRunOnce, recordCartMessage,
   getPhoneLock, lockPhone, releasePhoneLock, setCartLinkMap, alertOncePerDay,
@@ -36,7 +36,7 @@ import {
 } from '../store/cartRecovery.mjs';
 import { liveSubscriberOffer } from '../store/subscriberOffer.mjs';
 import {
-  isOptedOut, isUndeliverable, undeliverableIn, getProfile, canSendMarketing, markMarketing, touchInbound, windowOpen,
+  isOptedOut, isUndeliverable, undeliverableIn, getProfile, markMarketing, touchInbound, windowOpen,
 } from '../store/phoneProfile.mjs';
 import { scheduleTimer, cancelTimer } from '../timers/schedule.mjs';
 import { verifiedPhoneFromNoteAttributes } from '../lib/phone.mjs';
@@ -369,44 +369,26 @@ export async function onFirst(checkoutId, deps) {
   }
 
   /*
-   * ONE LIVE PRIVATE CODE PER PHONE, so Flow W's welcome offer stands.
+   * THE 7-DAY CAP AND A LIVE WELCOME CODE HOLD BACK THE CODE, NOT THE REMINDERS
+   * (owner, 2026-12-02).
    *
-   * Both flows mint a MORPAANKH code against the same number, and the theme's
-   * offers script keeps whichever code the link applied: two live codes means
-   * the customer can be holding a code the message they are reading does not
-   * mention, and the one they are NOT holding is the one the cart will refuse.
-   * Flow W's is the younger promise and the shorter one (24 hours), so this
-   * one waits.
+   * Both used to end the sequence right here, so a verified shopper who got
+   * the welcome offer on Monday and walked away from a bag on Wednesday heard
+   * nothing about it. Messages 1 and 2 carry no code, so the clash of two live
+   * codes cannot happen in them, and the cap now rations only the offer:
+   * onThird asks both questions again on its own day and ends the sequence
+   * without a code if either still stands.
    *
-   * CHECKED BEFORE THE MARKETING CAP BELOW, deliberately. Flow W stamps
-   * markMarketing when it sends, so by the time a cart of theirs is abandoned
-   * the cap is already spent and this would otherwise be recorded as
-   * `marketing-cap`. Both refuse the send; only one of them answers the
-   * question the owner is actually asking.
-   */
-  if (await liveSubscriberOffer(phone, now)) return setOutcome(checkoutId, 'subscriber-offer-live');
-
-  /*
-   * Then the service-wide marketing cap, which Flow R has to honour too.
-   * Before this flow, prepaid_offer was the only MARKETING template a customer
-   * could get, and it is capped at one per marketingCapDays. Ignoring it here
-   * would let someone get a prepaid offer on Monday and a cart recovery on
-   * Tuesday, which is precisely the "they keep messaging me" problem the cap
-   * exists for. Message 1 ONLY: the reminder belongs to a sequence this
-   * message opened, and re-checking the cap there would block it 22 hours
-   * later against the stamp we are about to make.
-   */
-  /*
-   * Is the 24 hour service window open? If it is, message 1 goes free-form,
-   * and the cap below does not apply to it: the cap exists to ration MARKETING
-   * TEMPLATES, and refusing to send inside the window would be turning down
-   * the one channel Meta cannot throttle in order to honour a rule about a
-   * channel we are not using.
+   * Inside an open 24 hour window message 1 goes free-form, which is not a
+   * marketing template and never touched the cap, so nothing is held for it.
+   * A marketing opt-out made in WhatsApp still stops everything.
    */
   const viaSession = await windowOpen(phone, now);
-  if (!viaSession && !(await canSendMarketing(phone, now, RULES.marketingCapDays))) {
-    return setOutcome(checkoutId, 'marketing-cap');
-  }
+  const profile = await getProfile(phone);
+  if (!viaSession && profile.marketingOptOut) return setOutcome(checkoutId, 'marketing-cap');
+  const codeHeldUntil = !viaSession && withinDays(profile.lastMarketingAt, now, RULES.marketingCapDays)
+    ? addDays(new Date(profile.lastMarketingAt), RULES.marketingCapDays).toISOString()
+    : null;
 
   if (await orderedSince(deps, n, now)) return setOutcome(checkoutId, 'already-ordered');
 
@@ -515,6 +497,7 @@ export async function onFirst(checkoutId, deps) {
     // against, and a phone alone misses an order placed with only an address.
     email: n.keys.emails[0] || null,
     checkoutCreatedAt: n.createdAt,
+    codeHeldUntil,
   });
 
   /*
@@ -793,6 +776,10 @@ export async function onThird(checkoutId, deps) {
     await releaseIfUnseen(checkoutId, phone);
     return out;
   };
+
+  // Held at message 1 (see onFirst): a live welcome code, or the 7-day cap.
+  if (await liveSubscriberOffer(phone, now)) return stop('subscriber-offer-live');
+  if (ready.rec.codeHeldUntil && new Date(ready.rec.codeHeldUntil).getTime() > now.getTime()) return stop('marketing-cap');
 
   const publicCodes = await readPublicCodes(deps, checkoutId, now);
   if (!publicCodes) return stop('no-public-codes');

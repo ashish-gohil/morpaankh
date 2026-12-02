@@ -1634,7 +1634,7 @@ describe('Flow R stands down for a live Flow W code', () => {
     ...over,
   });
 
-  it('Flow R records subscriber-offer-live and sends nothing', async () => {
+  it('Flow R still sends the plain reminder while the welcome code is live, and makes no code', async () => {
     const { clients, deps } = setup();
     await W.onFirst(CUSTOMER_ID, deps);
     clients.shopify.seedCheckout(checkout());
@@ -1642,7 +1642,8 @@ describe('Flow R stands down for a live Flow W code', () => {
 
     await R.onFirst(CHECKOUT_ID, deps);
 
-    expect((await getCartRec(CHECKOUT_ID)).outcome).toBe('subscriber-offer-live');
+    expect((await getCartRec(CHECKOUT_ID)).outcome).toBeFalsy();
+    expect(templates(clients.whatsapp)).toContain('cart_reminder_v1');
     expect(templates(clients.whatsapp)).not.toContain('cart_recovery_v1');
     expect(discounts(clients.shopify)).toHaveLength(0);
   });

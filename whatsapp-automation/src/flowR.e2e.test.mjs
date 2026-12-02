@@ -491,7 +491,6 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
       const { lockPhone } = await import('./store/cartRecovery.mjs');
       await lockPhone(PHONE, { checkoutId: 'OTHER', until: new Date(NOW.getTime() + 20 * 86400000), now: NOW });
     }, 'cooldown'],
-    ['they had another marketing message this week', async () => markMarketing(PHONE, new Date(NOW.getTime() - 86400000)), 'marketing-cap'],
   ];
 
   it.each(refusals)('refuses because %s, taking no lock and creating nothing', async (_name, arrange, outcome) => {
@@ -504,6 +503,18 @@ describe('NEGATIVE: the worker refuses, and records why', () => {
     expect(customerTemplates(clients.whatsapp)).toHaveLength(0);
     expect(discounts(clients.shopify)).toHaveLength(0);
     expect(timerNames()).toHaveLength(0);
+  });
+
+  it('a marketing message this week holds back the code, not the two reminders (owner, 2026-12-02)', async () => {
+    const { clients, deps } = world();
+    await markMarketing(PHONE, new Date(NOW.getTime() - 86400000));
+    const { queued } = await sweepAndDrain(clients);
+    await runQueue(queued, deps);
+    const { third } = await runLater(deps);
+
+    expect(third).toMatchObject({ skipped: 'marketing-cap' });
+    expect(customerTemplates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
   });
 
   it('still reminds when the bag already gets as much as we could offer, and makes no code', async () => {

@@ -264,9 +264,26 @@ describe('message 1', () => {
     expect(alerts(clients.whatsapp)).toHaveLength(1);
   });
 
-  it('respects the service-wide marketing cap, so it cannot stack on a prepaid offer', async () => {
+  it('the 7-day cap holds back the code, not the two reminders (owner, 2026-12-02)', async () => {
     const { clients, deps } = setup();
     await markMarketing(PHONE, new Date(NOW.getTime() - 2 * 86400 * 1000));
+    // Three days on the cap still has two days to run, so no code is made.
+    expect(await toOffer(deps)).toMatchObject({ skipped: 'marketing-cap' });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1']);
+    expect(discounts(clients.shopify)).toHaveLength(0);
+  });
+
+  it('and the code goes out once the cap has run out by message 3', async () => {
+    const { clients, deps } = setup();
+    await markMarketing(PHONE, new Date(NOW.getTime() - 5 * 86400 * 1000));
+    expect(await toOffer(deps)).toMatchObject({ sent: true });
+    expect(templates(clients.whatsapp)).toEqual(['cart_reminder_v1', 'cart_reminder_two_v1', 'cart_recovery_v1']);
+  });
+
+  it('a marketing opt-out made in WhatsApp still stops everything', async () => {
+    const { clients, deps } = setup();
+    const { setMarketingOptOut } = await import('../store/phoneProfile.mjs');
+    await setMarketingOptOut(PHONE, true);
     await R.onFirst(CHECKOUT_ID, deps);
     expect(await getRec(CHECKOUT_ID)).toMatchObject({ outcome: 'marketing-cap' });
     expect(templates(clients.whatsapp)).toHaveLength(0);
