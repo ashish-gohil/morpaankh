@@ -260,6 +260,11 @@ describe('Flow C: Delhivery refuses the action after accepting the request', () 
     await C.onNdrReattempt('12345', deps);
     expect(paged()).toBe(0);
 
+    // Seen live 2026-12-03: the parcel was already on that day's dispatch.
+    clients.courier.ndrAction = async () => { throw new Error('delhivery refused RE-ATTEMPT on 1: Package is part of dispatch. Cannot update information now (UPL5)'); };
+    await C.onNdrReattempt('12345', deps);
+    expect(paged()).toBe(0);
+
     clients.courier.ndrAction = async () => { throw new Error('delhivery refused RE-ATTEMPT on 1: Invalid data provided (UPL9)'); };
     await C.onNdrReattempt('12345', deps);
     expect(paged()).toBe(1);

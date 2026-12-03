@@ -65,7 +65,9 @@ async function ndrHandoff(deps, n, orderId, what) {
  * Delhivery will not accept) and still pages.
  */
 async function ndrFailed(deps, n, orderId, what, e) {
-  const status = /incorrect status/i.test(e.message);
+  // "Part of dispatch": the parcel is already on today's run, so Delhivery is
+  // attempting it anyway. A status refusal like the other, not an outage.
+  const status = /incorrect status|part of dispatch/i.test(e.message);
   await soft('ndrFailedMsg', () => sess(deps, n.verifiedPhone, 'ndr_handoff', {}), { orderId });
   await ownerAlert(deps, n.name, `NDR ${what} ${status ? 'refused by Delhivery (the parcel status does not allow it)' : 'request failed'}, customer told a person will call`);
   (status ? log.warn : log.error)(`flowC ${what} failed`, { orderId, err: e.message });
