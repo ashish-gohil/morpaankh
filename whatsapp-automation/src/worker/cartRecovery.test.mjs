@@ -449,6 +449,26 @@ describe('a first message Meta refuses', () => {
     expect((await getParked(PHONE)).until).toBe(rec.codeEndsAt);
   });
 
+  it('the bag record is gone by message 3 and nothing was delivered: the lock goes back', async () => {
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    await R.onSecond(CHECKOUT_ID, later(deps, 24));
+    clients.shopify.carts.clear();
+    expect(await R.onThird(CHECKOUT_ID, later(deps, 72))).toMatchObject({ skipped: 'checkout-gone' });
+    expect(await getPhoneLock(PHONE)).toBe(null);
+  });
+
+  it('but never frees a lock another sequence holds', async () => {
+    const { clients, deps } = setup();
+    await R.onFirst(CHECKOUT_ID, deps);
+    const { releasePhoneLock } = await import('../store/cartRecovery.mjs');
+    await releasePhoneLock(PHONE);
+    await lockPhone(PHONE, { checkoutId: 'OTHER', until: new Date(NOW.getTime() + 20 * 86400000), now: NOW });
+    clients.shopify.carts.clear();
+    await R.onThird(CHECKOUT_ID, later(deps, 72));
+    expect((await getPhoneLock(PHONE)).checkoutId).toBe('OTHER');
+  });
+
   it('lets a genuinely transient failure throw, so SQS redelivers it', async () => {
     const { deps } = setup({ whatsapp: { failTemplateWith: 500 } });
     await expect(R.onFirst(CHECKOUT_ID, deps)).rejects.toThrow();

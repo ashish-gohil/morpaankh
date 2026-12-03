@@ -719,7 +719,10 @@ async function laterStage(checkoutId, stage, deps) {
  */
 async function releaseIfUnseen(checkoutId, phone) {
   const rec = await getRec(checkoutId);
-  if (!rec || rec.deliveredAny) return;
+  if (!rec || rec.deliveredAny || !phone) return;
+  // Only the lock THIS sequence took. releasePhoneLock deletes whatever is there.
+  const lock = await getPhoneLock(phone);
+  if (lock && lock.checkoutId !== String(checkoutId)) return;
   log.warn('cart: the sequence ended with nothing delivered, releasing the phone lock', { checkoutId });
   await releasePhoneLock(phone);
 }
@@ -768,7 +771,16 @@ export async function onSecond(checkoutId, deps) {
  */
 export async function onThird(checkoutId, deps) {
   const ready = await laterStage(checkoutId, 3, deps);
-  if (!ready.rec) return ready;
+  /*
+   * Refused before the offer (the bag record gone, an order, a STOP...) still
+   * ends the sequence, so the lock is reconsidered here too. It was not, and a
+   * shopper Meta refused twice stayed locked for a month after the bag expired
+   * (…2460, 2026-12-03).
+   */
+  if (!ready.rec) {
+    if (ready.skipped) await releaseIfUnseen(checkoutId, (await getRec(checkoutId))?.phone);
+    return ready;
+  }
   const { n, phone, now } = ready;
   // Stopping here ends the sequence, so the lock is reconsidered as well.
   const stop = async (reason) => {
