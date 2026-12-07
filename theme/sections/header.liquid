@@ -14,6 +14,14 @@
 
 
 <style>
+  /* component-cart-notification.css loads async (media=print swap above), so
+     until it lands the hidden cart pop-up sat in normal flow, ~560px tall on
+     phones, then vanished: the whole page jumped up (lab CLS 0.46 to 0.57).
+     These two rules mirror that file, so the pop-up is out of flow and hidden
+     from the first paint. .cart-notification.active there still wins. */
+  .cart-notification-wrapper { position: relative; }
+  .cart-notification { position: absolute; visibility: hidden; }
+
   header-drawer {
     justify-self: start;
     margin-left: -1.2rem;

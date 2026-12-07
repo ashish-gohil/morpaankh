@@ -17,9 +17,9 @@
         <a href="{%- if coll != blank -%}{{ coll.url }}{%- else -%}/collections/all{%- endif -%}" class="tapi-tile tapi-lift" data-tapi-reveal {{ b.shopify_attributes }}>
           <div class="tapi-tile__media">
             {%- if b.settings.image != blank -%}
-              {{ b.settings.image | image_url: width: 800 | image_tag: loading: 'lazy', alt: b.settings.heading }}
+              {{ b.settings.image | image_url: width: 800 | image_tag: loading: 'lazy', widths: '300, 450, 600, 800', sizes: '300px', alt: b.settings.heading }}
             {%- elsif coll != blank and coll.featured_image -%}
-              {{ coll.featured_image | image_url: width: 800 | image_tag: loading: 'lazy', alt: coll.title }}
+              {{ coll.featured_image | image_url: width: 800 | image_tag: loading: 'lazy', widths: '300, 450, 600, 800', sizes: '300px', alt: coll.title }}
             {%- else -%}
               <div class="tapi-tile__placeholder" style="background: {{ b.settings.tint | default: '#B7472A' }}; --p-color: {{ b.settings.tint | default: '#B7472A' }};">
                 <span>{{ b.settings.placeholder_name | default: b.settings.heading }}</span>

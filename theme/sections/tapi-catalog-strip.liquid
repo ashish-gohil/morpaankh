@@ -18,9 +18,9 @@
               avatars are above the fold: load eager to avoid pop-in. No fetchpriority, so the hero
               image still keeps the high-priority LCP slot. (Hidden on desktop, 990px and up.) {%- endcomment -%}
             {%- if b.settings.image != blank -%}
-              {{ b.settings.image | image_url: width: 220 | image_tag: loading: 'eager', alt: '', widths: '110,220,330' }}
+              {{ b.settings.image | image_url: width: 220 | image_tag: loading: 'eager', alt: label, widths: '110,220,330' }}
             {%- elsif coll != blank and coll.featured_image -%}
-              {{ coll.featured_image | image_url: width: 220 | image_tag: loading: 'eager', alt: '', widths: '110,220,330' }}
+              {{ coll.featured_image | image_url: width: 220 | image_tag: loading: 'eager', alt: label, widths: '110,220,330' }}
             {%- else -%}
               <span class="tapi-catalog-strip__mono" aria-hidden="true">{{ mono | slice: 0, 1 }}</span>
             {%- endif -%}

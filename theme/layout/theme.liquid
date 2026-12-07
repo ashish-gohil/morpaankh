@@ -349,7 +349,14 @@
 
       body {
         display: grid;
-        grid-template-rows: auto auto 1fr auto;
+        /* One row per in-flow body child above <main>: the announcement
+           section, the trust marquee, the header group. Main takes the 1fr.
+           Dawn's "auto auto 1fr auto" gave the 1fr to the header once the
+           marquee was added, so while the page streamed in the header row
+           soaked up the empty viewport (~560px on phones) and the page then
+           jumped up: mobile lab CLS 0.46 to 0.57. Add a row here if another
+           in-flow element is rendered before <main>. */
+        grid-template-rows: auto auto auto 1fr auto;
         grid-template-columns: 100%;
         min-height: 100%;
         margin: 0;

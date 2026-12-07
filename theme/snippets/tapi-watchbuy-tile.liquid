@@ -45,10 +45,16 @@
     aria-label="Play video{% if product != blank %} for {{ product.title | escape }}{% endif %}"
   >
     {%- if poster != blank -%}
+      {%- liquid
+        assign poster_alt = poster.alt
+        if poster_alt == blank and product != blank
+          assign poster_alt = product.title | append: ' ' | append: product.type | strip | append: ', video'
+        endif
+      -%}
       {{ poster | image_url: width: 640 | image_tag:
          loading: 'lazy', widths: '320, 480, 640, 860',
          sizes: '(min-width: 750px) 34vw, 66vw',
-         alt: '', class: 'tapi-watchbuy__poster' }}
+         alt: poster_alt, class: 'tapi-watchbuy__poster' }}
     {%- else -%}
       <span class="tapi-watchbuy__poster tapi-watchbuy__poster--empty" aria-hidden="true"></span>
     {%- endif -%}

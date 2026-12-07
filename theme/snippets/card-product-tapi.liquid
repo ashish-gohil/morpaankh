@@ -3,12 +3,20 @@
   glass status chip (bestseller/festive), compare-at savings %, an on-image glass
   size bar (sold-out sizes dimmed), and color dots from tapi.color_options.
   @param {object} product - The product to render.
+  @param {boolean} [eager] - Above-the-fold card (first row of a grid): load the front image
+    eagerly at high priority, since it is the page's LCP. Default lazy.
   @example
   {% render 'card-product-tapi', product: product %}
 {% enddoc %}
 {%- assign m = product.metafields.tapi -%}
 {%- assign img1 = product.featured_image -%}
 {%- assign img2 = product.media[1].preview_image | default: product.images[1] -%}
+{%- comment -%} Alts assigned here: a `| default:` inside image_tag's arguments applies to the whole <img>, not the alt. {%- endcomment -%}
+{%- assign img1_alt = img1.alt | default: product.title -%}
+{%- assign img2_alt = img2.alt | default: product.title -%}
+{%- assign img1_loading = 'lazy' -%}
+{%- assign img1_fetch = 'auto' -%}
+{%- if eager -%}{%- assign img1_loading = 'eager' -%}{%- assign img1_fetch = 'high' -%}{%- endif -%}
 {%- assign compare = product.compare_at_price -%}
 {%- assign price = product.price -%}
 {%- assign saving_pct = 0 -%}
@@ -56,19 +64,21 @@
           JPEG/WebP at the SOURCE; that shrinks the raw fallback and the derived WebP
           alike. {%- endcomment -%}
         {{ img1 | image_url: width: 800 | image_tag:
-           loading: 'lazy', widths: '200, 340, 450, 600, 800',
+           loading: img1_loading, fetchpriority: img1_fetch, widths: '200, 340, 450, 600, 800',
            sizes: '(min-width: 750px) 25vw, 50vw',
-           alt: img1.alt | default: product.title }}
+           alt: img1_alt }}
       {%- else -%}
         {{ 'product-1' | placeholder_svg_tag: 'placeholder-svg' }}
       {%- endif -%}
     </div>
     {%- if img2 -%}
+      {%- comment -%} Real alt for image search. The wrapper is aria-hidden, so
+          screen readers still skip this duplicate. {%- endcomment -%}
       <div class="tapi-card__img tapi-card__img--back" aria-hidden="true">
         {{ img2 | image_url: width: 800 | image_tag:
            loading: 'lazy', widths: '200, 340, 450, 600, 800',
            sizes: '(min-width: 750px) 25vw, 50vw',
-           alt: '' }}
+           alt: img2_alt }}
       </div>
     {%- endif -%}
 

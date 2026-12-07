@@ -2318,7 +2318,10 @@ search-modal .field__input:not(:placeholder-shown) + .reset__button { visibility
 }
 .tapi-search-block + .tapi-search-block { margin-top: clamp(24px, 4vw, 32px); }
 .tapi-search-block__title {
+  /* A <p> since 2026-12-07 (was <h2>): these panel labels sat before the page
+     H1 in the outline. The h2 line-height is kept so nothing moves. */
   margin: 0 0 14px;
+  line-height: calc(1 + 0.3 / max(1, var(--font-heading-scale)));
   font-family: var(--font-sans, "Inter", system-ui, sans-serif);
   font-size: var(--fs-xs);
   font-weight: 500;

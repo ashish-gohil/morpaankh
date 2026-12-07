@@ -255,22 +255,35 @@
                     {%- endif -%}
                     {%- if tapi_show -%}
                       {%- assign tapi_card_i = tapi_card_i | plus: 1 -%}
+                      {%- liquid
+                        # First row on phones is 2 cards: those are the LCP, so no lazy load.
+                        assign card_eager = false
+                        if tapi_card_i <= 2
+                          assign card_eager = true
+                        endif
+                      -%}
                       <li
                         class="grid__item{% if settings.animations_reveal_on_scroll %} scroll-trigger animate--slide-in{% endif %}"
                         {% if settings.animations_reveal_on_scroll %}data-cascade style="--animation-order: {{ tapi_card_i }};"{% endif %}
                       >
-                        {% render 'card-product-tapi', product: product %}
+                        {% render 'card-product-tapi', product: product, eager: card_eager %}
                       </li>
                     {%- endif -%}
                   {%- endfor -%}
                 {%- endfor -%}
               {%- else -%}
                 {%- for product in collection.products -%}
+                  {%- liquid
+                    assign card_eager = false
+                    if forloop.index <= 2
+                      assign card_eager = true
+                    endif
+                  -%}
                   <li
                     class="grid__item{% if settings.animations_reveal_on_scroll %} scroll-trigger animate--slide-in{% endif %}"
                     {% if settings.animations_reveal_on_scroll %}data-cascade style="--animation-order: {{ forloop.index }};"{% endif %}
                   >
-                    {% render 'card-product-tapi', product: product %}
+                    {% render 'card-product-tapi', product: product, eager: card_eager %}
                   </li>
                 {%- endfor -%}
               {%- endif -%}

@@ -37,7 +37,7 @@
       style="display:inline-flex; align-items:center; color: inherit; line-height: 1; --tapi-sz: {{ sz }}px;">
 {%- endif -%}
   {%- comment -%} NEW LOGO MARK — context-specific SVG (2026-06-09): header-logo.svg (charcoal strokes, default) on the cream header; footer-logo.svg (gold strokes) passed via mark: on the dark footer. Transparent bg, no backing fill, so each takes its surface colour. ROLLBACK: point src back to 'MorpaankhLogo.svg', or uncomment the OLD inline SVG mark below and delete this <img>. {%- endcomment -%}
-  <img class="tapi-logo__mark" src="{{ mark_file | asset_url }}" alt="" width="{{ mark_h }}" height="{{ mark_h }}"
+  <img class="tapi-logo__mark" src="{{ mark_file | asset_url }}" alt="{{ shop.name | escape }} logo" width="{{ mark_h }}" height="{{ mark_h }}"
        aria-hidden="true" loading="eager" decoding="async"
        style="flex: 0 0 auto; display: block;">
   {%- comment -%} OLD LOGO MARK — hand-built inline SVG, kept for rollback. To restore: uncomment this block (remove the surrounding comment tags), delete the <img> above, and re-add {%- assign gap = sz | times: 0.4 | round -%} near the top.

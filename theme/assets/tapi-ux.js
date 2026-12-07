@@ -412,6 +412,9 @@
       if (img.__tapiFade) return;
       img.__tapiFade = true;
       if (img.complete && img.naturalWidth > 0) return; // already painted
+      // Eager images are above the fold and usually the LCP: hiding them until
+      // a JS load handler runs cost the collection page ~4s of LCP render delay.
+      if (img.loading === 'eager') return;
       var media = img.closest('.tapi-card__media, .tapi-tile__media');
       img.classList.add('tapi-img-fade');
       if (media) media.classList.add('is-loading');

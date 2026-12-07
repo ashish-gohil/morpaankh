@@ -109,8 +109,10 @@
     <div class="tapi-pdp__gallery">
       <div class="tapi-pdp__gallery-thumbs">
         {%- for media in product.media -%}
+          {%- comment -%} Assigned, not inlined: in `image_tag: alt: x | default: y` the default applies to the whole <img> string and swallows any later arguments. {%- endcomment -%}
+          {%- assign media_alt = media.alt | default: product.title -%}
           <button type="button" class="tapi-pdp__thumb {% if forloop.first %}is-active{% endif %}" data-thumb-index="{{ forloop.index0 }}" aria-label="View item {{ forloop.index }}{% unless media.media_type == 'image' %}, {{ media.media_type | replace: '_', ' ' }}{% endunless %}">
-            {{ media.preview_image | image_url: width: 160 | image_tag: loading: 'lazy', widths: '120, 160', sizes: '72px', alt: media.preview_image.alt | default: product.title }}
+            {{ media.preview_image | image_url: width: 160 | image_tag: loading: 'lazy', widths: '120, 160', sizes: '72px', alt: media_alt }}
             {%- if media.media_type == 'video' or media.media_type == 'external_video' -%}
               <span class="tapi-pdp__thumb-badge" aria-hidden="true">
                 <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -122,6 +124,7 @@
       <div class="tapi-pdp__gallery-main">
         <div class="tapi-pdp__gallery-stage" data-gallery-stage>
           {%- for media in product.media -%}
+            {%- assign media_alt = media.alt | default: product.title -%}
             {%- if forloop.first -%}{%- assign pdp_loading = 'eager' -%}{%- assign pdp_fetch = 'high' -%}{%- else -%}{%- assign pdp_loading = 'lazy' -%}{%- assign pdp_fetch = 'auto' -%}{%- endif -%}
             <div class="tapi-pdp__main-img {% if forloop.first %}is-active{% endif %}" data-main-index="{{ forloop.index0 }}" data-media-id="{{ media.id }}" data-file="{{ media.preview_image | image_url: width: 1 | split: '?' | first | split: '/' | last }}" data-media-type="{{ media.media_type }}">
               {%- case media.media_type -%}
@@ -146,7 +149,7 @@
                   {%- comment -%} YouTube / Vimeo: lazy facade — show the poster + play button and
                     only inject the heavy iframe on click (keeps the PDP fast). {%- endcomment -%}
                   <div class="tapi-pdp__media-video tapi-pdp__media-external" data-pdp-external data-video-host="{{ media.host }}" data-video-id="{{ media.external_id }}">
-                    {{ media.preview_image | image_url: width: 1200 | image_tag: loading: 'lazy', alt: media.preview_image.alt | default: product.title, class: 'tapi-pdp__external-poster' }}
+                    {{ media.preview_image | image_url: width: 1200 | image_tag: loading: 'lazy', alt: media_alt, class: 'tapi-pdp__external-poster' }}
                     <button type="button" class="tapi-pdp__play" data-pdp-external-play aria-label="Play video">
                       <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>
                     </button>
@@ -161,7 +164,7 @@
                   {{ media.preview_image | image_url: width: 1200 | image_tag:
                      loading: pdp_loading, fetchpriority: pdp_fetch, widths: '400, 600, 800, 1000, 1200',
                      sizes: '(min-width: 1100px) 45vw, 100vw',
-                     alt: media.preview_image.alt | default: product.title }}
+                     alt: media_alt }}
               {%- endcase -%}
             </div>
           {%- endfor -%}
@@ -839,8 +842,9 @@
         {%- if lb_total > 1 -%}
           <div class="tapi-lightbox__thumbs" data-lightbox-thumbs>
             {%- for media in product.media -%}
+              {%- assign media_alt = media.alt | default: product.title -%}
               <button type="button" class="tapi-lightbox__thumb{% if forloop.first %} is-active{% endif %}" data-lightbox-thumb="{{ forloop.index0 }}" aria-label="Go to image {{ forloop.index }}">
-                {{ media.preview_image | image_url: width: 160 | image_tag: loading: 'lazy', alt: '', widths: '120, 160' }}
+                {{ media.preview_image | image_url: width: 160 | image_tag: loading: 'lazy', alt: media_alt, widths: '120, 160' }}
               </button>
             {%- endfor -%}
           </div>
