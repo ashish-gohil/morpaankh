@@ -1,0 +1,2585 @@
+[
+ {
+  "id": "gid://shopify/Product/15096566940020",
+  "handle": "raat-rani",
+  "title": "Raat Rani",
+  "status": "DRAFT",
+  "productType": "Festival Set",
+  "seo": {
+   "title": "Raat Rani | Off-White Mirror-Work Palazzo Set | Morpaankh",
+   "description": "Premium off white French crepe mirror work kurta and palazzo set for women, festive and true to the body. Raat Rani, the flower that opens at dusk. Shop at Morpaankh."
+  },
+  "descriptionHtml": "<p><meta charset=\"utf-8\">There is a flower that waits for dusk to open, the raat rani, and by night a single plant can perfume an entire courtyard. This set carries that same after-dark softness in off-white. The cloth is French crepe, a smooth, lightweight weave that drapes close without clinging and still holds the flare of the palazzo. The mirror-work is abhla, tiny mirrors framed in stitch, a craft once believed to turn away the evil eye and still loved for the way it throws light. Keep it for a Diwali evening or a sangeet, the hours that belong to the night.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Off White"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/54758412484980",
+     "title": "Off White / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Off White"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54758412517748",
+     "title": "Off White / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Off White"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54758412550516",
+     "title": "Off White / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Off White"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54758412583284",
+     "title": "Off White / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Off White"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54758412616052",
+     "title": "Off White / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Off White"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/54170719453556",
+     "mediaContentType": "IMAGE",
+     "alt": "Raat Rani off-white French crepe kurta set with abhla mirror work and palazzo",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/raat-rani-festival-set-1.jpg?v=1796644004",
+      "width": 1209,
+      "height": 1600
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54170719486324",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Raat Rani off-white French crepe kurta set with abhla mirror work and palazzo, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/raat-rani-festival-set-2.jpg?v=1796644004",
+      "width": 1293,
+      "height": 1600
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54170719519092",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Raat Rani off-white French crepe kurta set with abhla mirror work and palazzo, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/raat-rani-festival-set-3.jpg?v=1796644004",
+      "width": 1209,
+      "height": 1600
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54170719551860",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Raat Rani off-white French crepe kurta set with abhla mirror work and palazzo, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/raat-rani-festival-set-4.jpg?v=1796644004",
+      "width": 1232,
+      "height": 1600
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54170719584628",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Raat Rani off-white French crepe kurta set with abhla mirror work and palazzo, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/raat-rani-festival-set-5.jpg?v=1796644004",
+      "width": 1067,
+      "height": 1600
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54170719617396",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Raat Rani off-white French crepe kurta set with abhla mirror work and palazzo, view 6",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/raat-rani-festival-set-6.jpg?v=1796644004",
+      "width": 1182,
+      "height": 1599
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15105775272308",
+  "handle": "mehka",
+  "title": "Mehka",
+  "status": "ACTIVE",
+  "productType": "Co-ord Set",
+  "seo": {
+   "title": "Mehka | Rayon Co-ord Set for Women, Resham Buti | Morpaankh",
+   "description": "Premium viscose rayon co-ord set for women with resham thread buti, cut true to the body. Mehka, flowers you notice against a deep ground. Shop at Morpaankh."
+  },
+  "descriptionHtml": "<p>The flowers on this set are the kind you notice gradually: resham thread buti scattered in colour against the deep ground of a heavy viscose rayon, each built with a small stem and a bloom, the work quiet until the light finds it. Small mirrors sit at the neckline in hand embroidery, the shisha tradition of western Indian craft that catches light the way silver does. Viscose rayon keeps the cloth easy and breathable. At the pant hem, the same buti run in a border. A piece for the family gathering, the festival afternoon, the day that calls for something considered without effort.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Wine",
+     "Brown",
+     "Black",
+     "Olive",
+     "Teal"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "M",
+     "L",
+     "XL",
+     "2XL",
+     "3XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/54786094072180",
+     "title": "Wine / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280403648884"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786096857460",
+     "title": "Wine / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280403648884"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786096890228",
+     "title": "Wine / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280403648884"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786096922996",
+     "title": "Wine / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280403648884"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786096955764",
+     "title": "Wine / 3XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "3XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280403648884"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786094104948",
+     "title": "Brown / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Brown"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280350138740"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786096988532",
+     "title": "Brown / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Brown"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280350138740"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786097021300",
+     "title": "Brown / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Brown"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280350138740"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786097054068",
+     "title": "Brown / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Brown"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280350138740"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786097086836",
+     "title": "Brown / 3XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Brown"
+      },
+      {
+       "name": "Size",
+       "value": "3XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280350138740"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228519284",
+     "title": "Black / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280304820596"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228552052",
+     "title": "Black / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280304820596"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228584820",
+     "title": "Black / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280304820596"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228617588",
+     "title": "Black / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280304820596"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228650356",
+     "title": "Black / 3XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "3XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280304820596"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228683124",
+     "title": "Olive / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280379335028"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228715892",
+     "title": "Olive / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280379335028"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228748660",
+     "title": "Olive / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280379335028"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228781428",
+     "title": "Olive / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280379335028"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228814196",
+     "title": "Olive / 3XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Olive"
+      },
+      {
+       "name": "Size",
+       "value": "3XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280379335028"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228846964",
+     "title": "Teal / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Teal"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280336015732"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228879732",
+     "title": "Teal / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Teal"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280336015732"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228912500",
+     "title": "Teal / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Teal"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280336015732"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228945268",
+     "title": "Teal / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Teal"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280336015732"
+       }
+      ]
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54786228978036",
+     "title": "Teal / 3XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Teal"
+      },
+      {
+       "name": "Size",
+       "value": "3XL"
+      }
+     ],
+     "media": {
+      "nodes": [
+       {
+        "id": "gid://shopify/MediaImage/54280336015732"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/54280403648884",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti and shisha mirror neckline",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/01.jpg?v=1781264454",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280404926836",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_0a7b876b-1344-4915-9889-8e8dfcbeba27.jpg?v=1781264462",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280404631924",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_209313b6-bd9e-4c77-89f1-7779e2f65c50.jpg?v=1781264459",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280405877108",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/4_3678a5d8-d066-4bf4-be84-53095fc2ea76.jpg?v=1781264463",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280405090676",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 6",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_537cad55-973b-427f-9e08-84399bf5ba9e.jpg?v=1781264460",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280350138740",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 8",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_cbb1fa88-ce61-4ad9-ac69-4bf63345967d.jpg?v=1781264307",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280352825716",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 9",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_c499c228-adb3-4737-8c42-abb95a95cb7e.jpg?v=1781264319",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280352956788",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_808d26b3-0b0c-4a36-b204-e92aaee33e71.jpg?v=1781264319",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280352989556",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 7",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/4_2ea411cb-f103-4264-a131-89bd9d625123.jpg?v=1781264320",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280353284468",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 10",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_937f9737-e0ed-40f0-b590-71fa6b186283.jpg?v=1781264321",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280304820596",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 11",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1.jpg?v=1781264151",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280304853364",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 12",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2.jpg?v=1781264151",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280304886132",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 13",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3.jpg?v=1781264151",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280304918900",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 14",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/4.jpg?v=1781264151",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280304951668",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 15",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6.jpg?v=1781264151",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280379335028",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 21",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_c58afbfc-7f93-49d0-bad4-ce09cafda3a9.jpg?v=1781264367",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280377270644",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 22",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_60faff07-5926-4fc8-b6a6-f56727314488.jpg?v=1781264365",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280383037812",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 23",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_73622f7b-5ba1-4662-9d35-a54d41d25878.jpg?v=1781264374",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280383005044",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 24",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/4_9e457f42-daf3-494d-a5a2-62ba3095ba8b.jpg?v=1781264373",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280383693172",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 25",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_56ed8b03-21c2-4277-9e32-07e7c455c543.jpg?v=1781264374",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280336015732",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 17",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_730714cc-4115-4928-9923-87dd36fed6ee.jpg?v=1781264247",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280336048500",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 18",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_b7b8ebd1-0fd3-49b6-9af5-6c7ac605019c.jpg?v=1781264247",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280334737780",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 16",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/5.jpg?v=1781264242",
+      "width": 3600,
+      "height": 4800
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280335982964",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 19",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/4_d1cde733-e5c1-4df3-8b34-f603c4a6c9ad.jpg?v=1781264247",
+      "width": 2520,
+      "height": 3360
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54280336310644",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Mehka viscose rayon co-ord set with resham buti embroidery, view 20",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_036038dc-7c4a-4cc1-8fae-6f5727133879.jpg?v=1781264248",
+      "width": 3600,
+      "height": 4800
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15123462029684",
+  "handle": "gulaabi-subah",
+  "title": "Gulaabi Subah",
+  "status": "ACTIVE",
+  "productType": "Kurta Set",
+  "seo": {
+   "title": "Gulaabi Subah | Pink Cotton Kurta Set for Women | Morpaankh",
+   "description": "Premium pink cotton jacquard kurta set for women, a three piece cut true to the body. Gulaabi Subah, an unhurried pink morning. Shop ethnic wear at Morpaankh."
+  },
+  "descriptionHtml": "<p>Gulaabi Subah is a pink morning, unhurried and warm, and this cotton three-piece belongs to exactly that hour. The pure cotton is woven with an ivory jacquard buti that catches the daylight from the edges, soft against the skin and better with every wash. Nothing fussy, just a round neck, a full sleeve, and a dupatta that finishes it. Reach for it on a daytime celebration or a long, slow family gathering.</p><p>It is a pure cotton three-piece in a straight cut, with a round neck, a full sleeve and a matching dupatta. Machine wash cold on a gentle cycle and dry in the shade to keep it soft and the colour true. Available in Pink.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Pink"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/54847862309236",
+     "title": "Pink / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Pink"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847862342004",
+     "title": "Pink / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Pink"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847862374772",
+     "title": "Pink / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Pink"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847862407540",
+     "title": "Pink / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Pink"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847862440308",
+     "title": "Pink / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Pink"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/54442432561524",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Gulaabi Subah pink pure-cotton three-piece kurta set with ivory jacquard buti weave and dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_1.png?v=1782389535",
+      "width": 1792,
+      "height": 2390
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442432594292",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Gulaabi Subah pink pure-cotton three-piece kurta set with ivory jacquard buti weave and dupatta, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_2.png?v=1782389535",
+      "width": 1792,
+      "height": 2390
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442432627060",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Gulaabi Subah pink pure-cotton three-piece kurta set with ivory jacquard buti weave and dupatta, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_3.png?v=1782389534",
+      "width": 1792,
+      "height": 2390
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442432430452",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Gulaabi Subah pink pure-cotton three-piece kurta set with ivory jacquard buti weave and dupatta, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_1.jpg?v=1782389534",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442432528756",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Gulaabi Subah pink pure-cotton three-piece kurta set with ivory jacquard buti weave and dupatta, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_4.jpg?v=1782389533",
+      "width": 768,
+      "height": 1344
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15123501842804",
+  "handle": "rosewood",
+  "title": "Rosewood",
+  "status": "ACTIVE",
+  "productType": "Kurta Set",
+  "seo": {
+   "title": "Rosewood | Rust Roman-Silk Kurta Set for Women | Morpaankh",
+   "description": "Premium rust Roman silk kurta set for women, true to the body. Rosewood, the deep warm red brown of polished old wood. Shop Indian ethnic wear at Morpaankh."
+  },
+  "descriptionHtml": "<p>Rosewood is the deep, warm red-brown of polished old wood, and that is exactly this set's rust. It is cut in Roman silk, a soft fabric with a quiet sheen that drapes close and moves well, lined in cotton so it stays easy on the skin. A cream floral vine climbs the kurta and the dupatta in fine sequin work, lit against the deep colour as you move. Made for a festive lunch, a haldi, a Navratri evening.</p><p>It is a straight-cut set in Roman silk, cotton-lined so it stays easy on the skin while the sequin work catches the light. Dry clean recommended to keep the silk and the sequins at their best. Available in Rust.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Rust"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/54847901860212",
+     "title": "Rust / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Rust"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847901892980",
+     "title": "Rust / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Rust"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847901925748",
+     "title": "Rust / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Rust"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847901958516",
+     "title": "Rust / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Rust"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847901991284",
+     "title": "Rust / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Rust"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/54442650009972",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/5_1.png?v=1782390417",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442650042740",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/5_2.png?v=1782390417",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442650075508",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/5_3.png?v=1782390417",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442650108276",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_1.png?v=1782390417",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442650141044",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_2.png?v=1782390418",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442650173812",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta, view 6",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_3.png?v=1782390418",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54442650206580",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Rosewood rust Roman-silk kurta set with a cream floral sequin vine and dupatta, view 7",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/6_4.png?v=1782390417",
+      "width": 896,
+      "height": 1200
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15123515015540",
+  "handle": "peach-blossom",
+  "title": "Peach Blossom",
+  "status": "ACTIVE",
+  "productType": "Kurta Set",
+  "seo": {
+   "title": "Peach Blossom | Peach Cotton Kurta Set for Women | Morpaankh",
+   "description": "Premium peach cotton jacquard kurta set for women, true to the body. Peach Blossom, the colour of an orchard in early flower. Shop ethnic wear at Morpaankh."
+  },
+  "descriptionHtml": "<p><meta charset=\"utf-8\">Peach Blossom is the colour of an orchard in early flower, soft and warm, and that is this set exactly. It is woven in pure cotton with an ivory jacquard, the floral motif and the wide border raised into the cloth itself rather than printed on top, so the pattern catches the light as it moves. Cotton runs through the kurta, pant and dupatta, so it breathes all day. Keep it for a daytime mehndi, a morning pooja, a long family lunch.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Peach"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/54847916343668",
+     "title": "Peach / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Peach"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847916376436",
+     "title": "Peach / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Peach"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847916409204",
+     "title": "Peach / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Peach"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847916441972",
+     "title": "Peach / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Peach"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847916474740",
+     "title": "Peach / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Peach"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/54443107877236",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_1.png?v=1782391545",
+      "width": 1686,
+      "height": 2528
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107910004",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_3.png?v=1782391545",
+      "width": 1686,
+      "height": 2528
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107647860",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_5.png?v=1782391545",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107680628",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_6.png?v=1782391545",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107713396",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_7.png?v=1782391545",
+      "width": 1790,
+      "height": 2400
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107746164",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 6",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_8.png?v=1782391545",
+      "width": 1792,
+      "height": 2390
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107778932",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 7",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_2_1.png?v=1782391545",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107811700",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 8",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_1_1.png?v=1782391544",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443107844468",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Peach Blossom peach pure-cotton kurta set with ivory jacquard floral weave and dupatta, view 9",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_4.png?v=1782391545",
+      "width": 768,
+      "height": 1344
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15123532579188",
+  "handle": "misty-meadow",
+  "title": "Misty Meadow",
+  "status": "DRAFT",
+  "productType": "Kurta Set",
+  "seo": {
+   "title": "Misty Meadow | Sage Cotton Kurta Set for Women | Morpaankh",
+   "description": "Premium sage cotton jacquard kurta set for women, true to the body. Misty Meadow, a field at first light, grey green and dotted with flowers. Shop at Morpaankh."
+  },
+  "descriptionHtml": "<p>Misty Meadow is a field at first light, grey-green and dotted with early flowers, and this peach-soft sage three-piece has the same calm. The pure cotton is woven with a jacquard buti and bordered with a pink-and-blue paisley vine along the dupatta and pant hem. The shape stays simple, a round neck and a full sleeve, and lets the border do the talking. Keep it for a slow, sunlit gathering or a daytime pooja.</p><p>It is a pure cotton three-piece in a straight cut, kept simple so the woven border carries the piece. Machine wash cold on a gentle cycle and dry in the shade to hold the colour. Available in Misty Sage.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Misty Sage"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/54847933579636",
+     "title": "Misty Sage / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847933612404",
+     "title": "Misty Sage / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847933645172",
+     "title": "Misty Sage / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847933677940",
+     "title": "Misty Sage / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/54847933710708",
+     "title": "Misty Sage / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/54443190714740",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_1.png?v=1782392473",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190747508",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_2.png?v=1782392473",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190780276",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/1_4.png?v=1782392473",
+      "width": 768,
+      "height": 1344
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190813044",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_2_2.png?v=1782392474",
+      "width": 1686,
+      "height": 2528
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190845812",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/2_1_2.png?v=1782392474",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190878580",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 6",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_1_1.png?v=1782392473",
+      "width": 1792,
+      "height": 2390
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190911348",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 7",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_3_1.png?v=1782392474",
+      "width": 1568,
+      "height": 2744
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190944116",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 8",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_2.png?v=1782392473",
+      "width": 1792,
+      "height": 2390
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/54443190976884",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Misty Meadow sage pure-cotton kurta set with jacquard buti and a paisley-border dupatta, view 9",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/3_4.png?v=1782392473",
+      "width": 1568,
+      "height": 2744
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15176817836404",
+  "handle": "pukhraj",
+  "title": "Pukhraj",
+  "status": "ACTIVE",
+  "productType": "Kurta Set",
+  "seo": {
+   "title": "Pukhraj | Mustard Cotton Kurta Set for Women | Morpaankh",
+   "description": "Premium mustard yellow cotton kurta set for women with a fine white floral print, true to the body. Pukhraj, the yellow topaz worn for warmth. Shop at Morpaankh."
+  },
+  "descriptionHtml": "<p>Pukhraj is the yellow topaz, the stone worn for warmth and good fortune, and this set carries that same soft gold. The white jacquard stays fine on the kurta and opens into larger blooms on the dupatta, all of it on breathable cotton. A plain round neck, unlined, so nothing sits heavy in the heat. Keep it for Teej, a haldi, or any morning you want colour without fuss.</p><p>The kurta runs to a full 46 inches and stays easy over the day, moving from a festive morning to an ordinary one you simply want colour on. A gentle cold wash and drying in the shade keeps it at its best. Available in Mustard.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Mustard"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/55024859251060",
+     "title": "Mustard / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Mustard"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55024859283828",
+     "title": "Mustard / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Mustard"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55024859316596",
+     "title": "Mustard / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Mustard"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55024859349364",
+     "title": "Mustard / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Mustard"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55024859382132",
+     "title": "Mustard / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Mustard"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/55027774521716",
+     "mediaContentType": "IMAGE",
+     "alt": "Pukhraj mustard-yellow cotton kurta set with a fine white floral print and matching printed dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_2.png?v=1785043894",
+      "width": 1069,
+      "height": 1472
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55027774554484",
+     "mediaContentType": "IMAGE",
+     "alt": "Pukhraj soft-gold cotton kurta with a plain round neck and white floral print",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_4.png?v=1785043894",
+      "width": 1067,
+      "height": 1475
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55027774587252",
+     "mediaContentType": "IMAGE",
+     "alt": "Pukhraj mustard-yellow three-piece cotton kurta set with white-print dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/pukhraj-kurta-set-3.jpg?v=1796644134",
+      "width": 937,
+      "height": 1280
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55027774620020",
+     "mediaContentType": "IMAGE",
+     "alt": "Pukhraj yellow topaz cotton kurta set with fine white blooms on breathable cotton",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_5.png?v=1785043894",
+      "width": 1070,
+      "height": 1470
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55027774652788",
+     "mediaContentType": "IMAGE",
+     "alt": "Pukhraj mustard cotton kurta set with larger white floral blooms on the dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_3.png?v=1785043894",
+      "width": 1070,
+      "height": 1470
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15176838349172",
+  "handle": "chhaya",
+  "title": "Chhaya",
+  "status": "ACTIVE",
+  "productType": "Kurta Set",
+  "seo": {
+   "title": "Chhaya | Grey Cotton Kurta Set for Women | Morpaankh",
+   "description": "Premium grey cotton kurta set for women with white thread flower work and a V neck, true to the body. Chhaya is the shade a tree casts. Shop at Morpaankh."
+  },
+  "descriptionHtml": "<p>Chhaya is shade, the grey the world turns under a tree at midday. This three piece sits in exactly that tone, with white thread flowers worked around the V neck and small butis scattered down the length of the kurta. Cotton kurta with a cotton dupatta and a cotton lining stitched in, so it stays soft against the skin all day. Wear it to work, to a temple morning, to the lunch after.</p><p>It is a cotton blend three-piece with a V neck, cut to about 45 inches, with the lining keeping it soft through a full day of wear. Machine wash cold on a gentle cycle and dry in the shade. Available in Misty Sage.</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Misty Sage"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/55025015488884",
+     "title": "Misty Sage / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55025015521652",
+     "title": "Misty Sage / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55025015554420",
+     "title": "Misty Sage / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55025015587188",
+     "title": "Misty Sage / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/55025015619956",
+     "title": "Misty Sage / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Misty Sage"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/55028017660276",
+     "mediaContentType": "IMAGE",
+     "alt": "Chhaya grey cotton kurta set with white thread-flower work around the V neck and matching dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_3_1.png?v=1785045940",
+      "width": 1069,
+      "height": 1471
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55028017693044",
+     "mediaContentType": "IMAGE",
+     "alt": "Chhaya grey cotton kurta with white butis scattered down the length and a V neck",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_1_1.png?v=1785045940",
+      "width": 1070,
+      "height": 1470
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55028017725812",
+     "mediaContentType": "IMAGE",
+     "alt": "Chhaya grey three-piece cotton kurta set with white thread flowers and cotton dupatta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_4_1.png?v=1785045940",
+      "width": 1068,
+      "height": 1472
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55028017758580",
+     "mediaContentType": "IMAGE",
+     "alt": "Chhaya midday-grey cotton kurta set with fine white thread-flower detailing",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_2_1.png?v=1785045940",
+      "width": 1070,
+      "height": 1470
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/55028017791348",
+     "mediaContentType": "IMAGE",
+     "alt": "Chhaya grey cotton kurta set with white butis and a lined cotton kurta",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/001_5_1.png?v=1785045940",
+      "width": 1070,
+      "height": 1470
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "gid://shopify/Product/15320322933108",
+  "handle": "jhalar",
+  "title": "Jhalar",
+  "status": "ACTIVE",
+  "productType": "Short Kurti",
+  "seo": {
+   "title": "Jhalar | Roman Silk Lace Short Kurti for Women | Morpaankh",
+   "description": "Roman silk short kurti for women, edged in black scalloped lace with a square neck and bell sleeves. Jhalar is a festive border. Shop kurtis at Morpaankh."
+  },
+  "descriptionHtml": "<p>Jhalar is the scalloped border hung along a doorway or mandap on festival days, and this kurti wears one at every opening. Black lace loops in small open arches along the hem, the side slits and the wide sleeves, and frames the square neckline front and back. Beneath it, Roman silk holds a gentle lustre that looks dressed with no effort. Made for Navratri evenings and festive visits, easy from the first aarti to the last cup of chai.</p>\n<p>Fabric: Roman silk, soft with a light sheen and a smooth fall</p>\n<p>Work: black scalloped fancy lace on the neckline, sleeves, hem and side slits</p>\n<p>Neckline: square neck, front and back</p>\n<p>Sleeves: full-length bell sleeves, flared from the elbow</p>\n<p>Length: 30 inches, short kurti</p>\n<p>Fit: straight cut with side slits</p>\n<p>Colours: Rust, Black, Wine</p>",
+  "options": [
+   {
+    "name": "Color",
+    "values": [
+     "Wine",
+     "Black",
+     "Orange"
+    ]
+   },
+   {
+    "name": "Size",
+    "values": [
+     "S",
+     "M",
+     "L",
+     "XL",
+     "2XL"
+    ]
+   }
+  ],
+  "variants": {
+   "nodes": [
+    {
+     "id": "gid://shopify/ProductVariant/56164483334516",
+     "title": "Wine / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483367284",
+     "title": "Black / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483400052",
+     "title": "Orange / S",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Orange"
+      },
+      {
+       "name": "Size",
+       "value": "S"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483432820",
+     "title": "Wine / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483465588",
+     "title": "Wine / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483498356",
+     "title": "Wine / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483531124",
+     "title": "Wine / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Wine"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483563892",
+     "title": "Black / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483596660",
+     "title": "Black / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483629428",
+     "title": "Black / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483662196",
+     "title": "Black / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Black"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483694964",
+     "title": "Orange / M",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Orange"
+      },
+      {
+       "name": "Size",
+       "value": "M"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483727732",
+     "title": "Orange / L",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Orange"
+      },
+      {
+       "name": "Size",
+       "value": "L"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483760500",
+     "title": "Orange / XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Orange"
+      },
+      {
+       "name": "Size",
+       "value": "XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    },
+    {
+     "id": "gid://shopify/ProductVariant/56164483793268",
+     "title": "Orange / 2XL",
+     "selectedOptions": [
+      {
+       "name": "Color",
+       "value": "Orange"
+      },
+      {
+       "name": "Size",
+       "value": "2XL"
+      }
+     ],
+     "media": {
+      "nodes": []
+     }
+    }
+   ]
+  },
+  "media": {
+   "nodes": [
+    {
+     "id": "gid://shopify/MediaImage/56319656558964",
+     "mediaContentType": "IMAGE",
+     "alt": "Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-1.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656624500",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 2",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-2.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656460660",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 3",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-3.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656526196",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 4",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-4.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656591732",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 5",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-5.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656395124",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 6",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-6.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656722804",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 7",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-7.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656690036",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 8",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-8.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656657268",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 9",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-9.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656427892",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 10",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-10.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319656493428",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 11",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-11.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319655346548",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 12",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-12.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319655379316",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 13",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-13.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319655313780",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 14",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-14.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    },
+    {
+     "id": "gid://shopify/MediaImage/56319655281012",
+     "mediaContentType": "IMAGE",
+     "alt": "Morpaankh Jhalar Roman silk short kurti with black scalloped lace, square neck and bell sleeves, view 15",
+     "image": {
+      "url": "https://cdn.shopify.com/s/files/1/0998/6261/0292/files/jhalar-short-kurti-15.jpg?v=1796644295",
+      "width": 733,
+      "height": 1100
+     }
+    }
+   ]
+  }
+ }
+]
