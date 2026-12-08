@@ -63,7 +63,8 @@
                 assign poster = blank
                 for m in product.media
                   if m.media_type == 'video' and vsrc == blank
-                    # Pick the smallest-height mp4 for a fast, light inline preview.
+                    # Liquid exposes only the top mp4 rendition (plus HLS), so this loop
+                    # effectively takes that one. Lighter previews need lighter uploads.
                     assign vmin = 99999
                     for s in m.sources
                       if s.format == 'mp4' and s.height < vmin
@@ -302,6 +303,16 @@
         }
       }
 
+      // Fetch clips only once the section is near the viewport. Before this, the
+      // rail started a video download on page load even when it sat far below the fold.
+      var inView = !('IntersectionObserver' in window);
+      function loadActive() {
+        if (active < 0) return;
+        if (!noAuto) playCell(cells[active]);
+        preloadNeighbour(active - 1);
+        preloadNeighbour(active + 1);
+      }
+
       function update() {
         raf = 0;
         var r = rail.getBoundingClientRect();
@@ -316,9 +327,7 @@
         if (active > -1 && cells[active]) { cells[active].classList.remove('is-active'); stopCell(cells[active]); }
         active = best;
         cells[active].classList.add('is-active');
-        if (!noAuto) playCell(cells[active]);
-        preloadNeighbour(active - 1);
-        preloadNeighbour(active + 1);
+        if (inView) loadActive();
         syncBuffers();
         if (prevBtn) prevBtn.disabled = active <= 0;
         if (nextBtn) nextBtn.disabled = active >= cells.length - 1;
@@ -343,10 +352,11 @@
       if ('IntersectionObserver' in window) {
         new IntersectionObserver(function (entries) {
           entries.forEach(function (en) {
-            if (en.isIntersecting) { if (active > -1 && !noAuto) playCell(cells[active]); }
-            else { cells.forEach(stopCell); }
+            inView = en.isIntersecting;
+            if (inView) loadActive();
+            else cells.forEach(stopCell);
           });
-        }, { threshold: 0.2 }).observe(stage);
+        }, { rootMargin: '200px 0px' }).observe(stage);
       }
 
       // Initial position: DON'T centre the first clip (that leaves a big empty gap
