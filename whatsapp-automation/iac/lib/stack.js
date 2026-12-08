@@ -859,7 +859,6 @@ class WaAutomationStack extends cdk.Stack {
       a.addAlarmAction(alarmAction);
       return a;
     };
-    alarm('worker-errors', worker.metricErrors({ period: Duration.minutes(5) }), 1);
     alarm('dlq-not-empty', dlq.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5) }), 1);
     const emf = (metricName) =>
       new cw.Metric({ namespace: 'WAAutomation', metricName, statistic: 'Sum', period: Duration.minutes(15) });
@@ -879,57 +878,42 @@ class WaAutomationStack extends cdk.Stack {
     alarm('whatsapp-failures', emf('MessageFailed'), 1);
     alarm('courier-failures', emf('CourierError'), 5);
 
-    // Only the worker was alarmed before, so an ingest Lambda that threw on
-    // every invocation (a bad deploy, a Secrets Manager outage) would 5xx every
-    // webhook, the provider would retry, give up, and the events would be lost
-    // with nothing alerting. One alarm over the sum of errors across every
-    // other function closes that.
-    // CloudWatch allows at most 10 individual metrics in an alarm math
-    // expression, and this list was already at 9, which is why the two public
-    // intake endpoints could not simply be appended: synth fails with
-    // TooManyMetricsInMathExpression at 11. They get their own alarm instead,
-    // which is a truer grouping anyway - both are public HTTP endpoints that
-    // sit outside the queue-driven pipeline. The worker is in neither list on
-    // purpose, it has its own alarm above.
-    const pipelineFns = [...Object.values(ingest), redirectFn, pollFn, reconcileFn, digestFn, errorReporter];
-    // cart-redirect joins THIS list and not pipelineFns, which is already at 9
-    // of CloudWatch's 10-metric ceiling for an alarm math expression. It is
-    // also the truer grouping: like the other two, it is a public HTTP endpoint
-    // a customer hits directly rather than a queue-driven step.
-    // w-redirect joins intakeFns for both reasons: pipelineFns is at 9 of
-    // CloudWatch's 10-metric ceiling, and this is the truer grouping anyway,
-    // since it is a public HTTP endpoint a customer taps rather than a
-    // queue-driven step.
-    // cart-capture joins intakeFns for the same two reasons as the others:
-    // pipelineFns is at 9 of CloudWatch's 10-metric ceiling, and this is a
-    // public HTTP endpoint a shopper's browser posts to, not a queue step.
-    // Five of the ten slots used.
-    const intakeFns = [onboardingFn, subscribeFn, cartRedirectFn, wRedirectFn, cartCaptureFn];
-    const sumErrors = (fns) =>
-      new cw.MathExpression({
-        expression: fns.map((_, i) => `e${i}`).join(' + '),
-        usingMetrics: Object.fromEntries(
-          fns.map((f, i) => [`e${i}`, f.metricErrors({ period: Duration.minutes(5) })]),
-        ),
-        period: Duration.minutes(5),
-      });
-    if (pipelineFns.length > 10 || intakeFns.length > 10) {
-      throw new Error('alarm math expression limit is 10 metrics; split the list further');
-    }
-    alarm('function-errors', sumErrors(pipelineFns), 1);
-    // subscribe is the signup popup's ONLY save path and it answers 502 on a
-    // caught failure, so it raises no Lambda error either. Nothing alarmed it,
-    // so an uncaught failure, a bad deploy or a Secrets Manager outage, would
-    // have taken the whole subscriber list offline silently.
-    alarm('intake-errors', sumErrors(intakeFns), 1);
     /*
-     * Its own alarm rather than a seat in pipelineFns, which is at 9 of
-     * CloudWatch's 10-metric ceiling for a math expression. Taking the last
-     * slot would leave the next function with nowhere to go, and a once-a-month
-     * job is worth watching on its own anyway: it has eleven chances a year to
-     * be noticed, so a missed failure is a missed month.
+     * ONE error alarm for every function, read off Lambda's ACCOUNT-LEVEL
+     * Errors metric (no dimensions) instead of one metric per function.
+     *
+     * CloudWatch bills an alarm per METRIC it reads, 10 free per account. The
+     * four alarms this replaced (worker, function, intake, pnl) read 16, which
+     * with meta-outcomes' 2 made 21, and in Nov 2026 that was USD 1.04 of the
+     * account's 1.82: more than every Lambda, queue and table together. The
+     * account metric also covers a function nobody remembers to list, which
+     * the lists did not: wa-pin never had an alarm. Which function failed is
+     * in the error-reporter's email, which is where it always came from.
+     *
+     * Minus the n8n poller: a separate, dormant project in this account whose
+     * monthly cron fails every time (5 Nov, 5 Dec 2026), so it would page the
+     * owner on the 5th for nothing. FILL(n8n, 0) because that function has data
+     * one day a month. Checked with get-metric-data over 3 to 8 Dec 2026: the
+     * expression read 2 on 3 Dec (wa-reconcile, at the AWS reactivation) and 0
+     * on 5 Dec, where the raw account metric read 3.
+     * ponytail: names one foreign function; drop the subtraction when n8n goes.
      */
-    alarm('pnl-errors', pnlFn.metricErrors({ period: Duration.minutes(5) }), 1);
+    const errPeriod = Duration.minutes(5);
+    alarm('lambda-errors', new cw.MathExpression({
+      expression: 'all - FILL(n8n, 0)',
+      usingMetrics: {
+        all: new cw.Metric({ namespace: 'AWS/Lambda', metricName: 'Errors', statistic: 'Sum', period: errPeriod }),
+        n8n: new cw.Metric({
+          namespace: 'AWS/Lambda',
+          metricName: 'Errors',
+          dimensionsMap: { FunctionName: 'n8n-workflow-poller-dev' },
+          statistic: 'Sum',
+          period: errPeriod,
+        }),
+      },
+      period: errPeriod,
+      label: 'Lambda errors, every function except the n8n poller',
+    }), 1);
 
     /*
      * The 7th at 09:00 IST, for the month before. The 7th rather than the 1st

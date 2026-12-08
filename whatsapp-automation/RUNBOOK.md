@@ -15,7 +15,7 @@ in CloudWatch (`/aws/lambda/wa-*`); phone numbers are masked to the last 4 digit
 
 | Alarm | Meaning | First move |
 |---|---|---|
-| `wa-worker-errors` | the worker threw | `aws logs tail /aws/lambda/wa-worker --since 1h`; find the `msg:"worker: message failed"` line |
+| `wa-lambda-errors` | any Lambda in the account threw (account-level Errors, minus the dormant n8n poller) | the error-reporter email names the function; else `aws logs tail /aws/lambda/<fn> --since 1h` |
 | `wa-dlq-not-empty` | messages exhausted 5 retries | inspect, fix the cause, then `scripts/replay-dlq.mjs --confirm` |
 | `wa-whatsapp-failures` | spike of `MessageFailed` | usually an expired WhatsApp token or a template rejected; see below |
 | `wa-courier-failures` | Delhivery API failing | check Delhivery status / credentials |

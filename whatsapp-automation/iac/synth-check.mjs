@@ -54,24 +54,31 @@ for (const fn of ['wa-cart-capture', 'wa-subscribe', 'wa-worker', 'wa-pnl-report
   });
 }
 
-/* CloudWatch refuses an alarm math expression over ten metrics. */
-check('no alarm expression exceeds ten metrics', () => {
-  for (const [id, r] of resources) {
+/*
+ * CloudWatch bills an alarm per METRIC it reads, 10 free per account, and the
+ * meta-outcomes stack reads 2. More than 8 here is a monthly bill for alarms
+ * that can be free: the per-function layout read 16 and cost USD 1.04 in Nov
+ * 2026, more than everything else in the account. (It also keeps every math
+ * expression under CloudWatch's own 10-metric ceiling.)
+ */
+check('the alarms stay inside the CloudWatch free tier', () => {
+  let n = 0;
+  for (const [, r] of resources) {
     if (r.Type !== 'AWS::CloudWatch::Alarm') continue;
-    for (const m of r.Properties?.Metrics || []) {
-      if (!m.Expression) continue;
-      const n = (m.Expression.match(/\be\d+\b/g) || []).length;
-      assert.ok(n <= 10, `${id} uses ${n} metrics`);
-    }
+    const ms = r.Properties?.Metrics;
+    n += ms ? ms.filter((m) => m.MetricStat).length : 1;
   }
+  assert.ok(n <= 8, `the alarms read ${n} metrics; 8 is this stack's share of the free 10`);
 });
 
-/* The alarm that covers the public HTTP endpoints must actually cover them. */
-check('the intake alarm counts five functions', () => {
-  const intake = resources.find(([id]) => /intake/i.test(id) && tpl.Resources[id].Type === 'AWS::CloudWatch::Alarm');
-  assert.ok(intake, 'no intake alarm found');
-  const expr = (intake[1].Properties.Metrics || []).find((m) => m.Expression)?.Expression || '';
-  assert.equal((expr.match(/\be\d+\b/g) || []).length, 5, `expression was "${expr}"`);
+/* Every function is covered because the error alarm reads the account metric. */
+check('one alarm reads the account-level Lambda Errors metric', () => {
+  const found = resources.some(([, r]) => r.Type === 'AWS::CloudWatch::Alarm'
+    && (r.Properties?.Metrics || []).some((m) => {
+      const x = m.MetricStat?.Metric;
+      return x?.Namespace === 'AWS/Lambda' && x.MetricName === 'Errors' && !(x.Dimensions || []).length;
+    }));
+  assert.ok(found, 'no alarm reads AWS/Lambda Errors without dimensions');
 });
 
 /*
