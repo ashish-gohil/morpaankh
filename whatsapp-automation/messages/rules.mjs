@@ -22,8 +22,11 @@ export const RULES = {
   // same code applied inside COD King's popup, or a Flow W private welcome
   // code) is offered this instead of a tier. Owner 2026-12-09: "pay online and
   // get Rs 150 off" straight after a Rs 150 welcome reads as a price that was
-  // never real, and #1252/#1263 show customers took both. Rs 50 is the COD fee
-  // itself, so with removeCodFee the offer is simply "skip the COD fee".
+  // never real, and #1252/#1263 show customers took both. The offer is simply
+  // "skip the COD fee": since 2026-12-09 the fee is Rs 70, more than this
+  // Rs 50, so the line discount is 0 and the saving is the Rs 70 fee alone
+  // (computeAmounts never saves less than the fee it removes). 50 only bites
+  // on an order that carries no fee line.
   prepaidAfterWelcome: { savingInr: 50, gift: false },
   welcomeCodePrefix: 'WELCOME',
   removeCodFee: true,
