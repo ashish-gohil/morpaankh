@@ -154,7 +154,22 @@ export function normalizeOrder(o) {
     codkAmountType: attrs._codkAmountType || null,
     codkAmountValue: attrs._codkAmountValue || null,
     codkPartiallyPaid: attrs.codk_partially_paid || null,
+    discountNames: discountNames(o.discountCodes, attrs._codkDiscounts),
   };
+}
+
+/**
+ * Every discount the order was placed with, by name.
+ *
+ * Two places, because COD King's popup does not leave a code behind: a normal
+ * checkout puts WELCOME150 in discountCodes, while a popup order has an empty
+ * discountCodes and an automatic discount instead, which COD King also writes
+ * as `_codkDiscounts: "orderLevel:150|WELCOME150"` (#1272, read 2026-12-09).
+ * Tokens with a colon are the amount half of that pair, not a name.
+ */
+function discountNames(codes, codkDiscounts) {
+  const fromCodk = String(codkDiscounts || '').split(/[|,;]/).map((t) => t.trim()).filter((t) => t && !t.includes(':'));
+  return [...(codes || []), ...fromCodk];
 }
 
 /**

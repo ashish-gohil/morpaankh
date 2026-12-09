@@ -436,3 +436,57 @@ describe('computeAmounts when COD King recorded no fee', () => {
     expect(disagree.feeMatches).toBe(false);
   });
 });
+
+/*
+ * Owner 2026-12-09: an order that already took the Rs 150 welcome bonus must
+ * not then be told "pay online and get Rs 150 off". It gets Rs 50, which is
+ * the COD fee itself. #1252 and #1263 are the live cases that stacked both.
+ * The two shapes below are copied from real orders read on that day.
+ */
+describe('computeAmounts after a welcome bonus', () => {
+  const attrs = (extra = []) => [
+    { key: '_otpVerifiedPhoneNumber', value: '919812345678' },
+    { key: '_codkAmountType', value: 'cod' },
+    { key: '_codkAmountValue', value: '50.0' },
+    ...extra,
+  ];
+  // Rs 1,649 = Rs 1,749 of goods - Rs 150 welcome + Rs 50 COD fee, i.e. #1271.
+  const big = { currentTotalPriceSet: { shopMoney: { amount: '1649.00' } }, totalPriceSet: { shopMoney: { amount: '1649.00' } } };
+
+  it('COD King popup order: no code, WELCOME150 only in _codkDiscounts, gets Rs 50 and no gift', () => {
+    const n = normalizeOrder(codOrder({ ...big, discountCodes: [], customAttributes: attrs([{ key: '_codkDiscounts', value: 'orderLevel:150|WELCOME150' }]) }));
+    expect(n.discountNames).toEqual(['WELCOME150']);
+    const a = computeAmounts(n, RULES);
+    expect(a.welcomeUsed).toBe(true);
+    expect(a.savingPaise).toBe(5000);
+    expect(a.discountPaise).toBe(0); // the Rs 50 is the COD fee no longer charged
+    expect(a.newTotalPaise).toBe(164900 - 5000);
+    expect(a.gift).toBe(false);
+  });
+
+  it('normal checkout order: WELCOME150 in discountCodes, gets Rs 50', () => {
+    const a = computeAmounts(normalizeOrder(codOrder({ ...big, discountCodes: ['WELCOME150'] })), RULES);
+    expect(a.welcomeUsed).toBe(true);
+    expect(a.savingPaise).toBe(5000);
+  });
+
+  it('Flow W private welcome code, known by its tag, gets Rs 50', () => {
+    const a = computeAmounts(normalizeOrder(codOrder({ ...big, tags: ['LOW RTO Risk', RULES.subscriberOffer.convertedTag] })), RULES);
+    expect(a.welcomeUsed).toBe(true);
+    expect(a.savingPaise).toBe(5000);
+  });
+
+  it('no welcome bonus keeps today\'s tiers, including other discounts like BUY2', () => {
+    const n = normalizeOrder(codOrder({ ...big, customAttributes: attrs([{ key: '_codkDiscounts', value: 'orderLevel:289.8|BUY2' }]) }));
+    const a = computeAmounts(n, RULES);
+    expect(a.welcomeUsed).toBe(false);
+    expect(a.savingPaise).toBe(15000);
+    expect(a.gift).toBe(true);
+  });
+
+  it('an order with no COD fee still saves exactly Rs 50, as a line discount', () => {
+    const a = computeAmounts({ currentTotalPaise: 159900, codFeePaise: 0, codkAmountValue: null, discountNames: ['welcome150'] }, RULES);
+    expect(a.savingPaise).toBe(5000);
+    expect(a.discountPaise).toBe(5000);
+  });
+});

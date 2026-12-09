@@ -18,6 +18,14 @@ export const RULES = {
     { minOrderInr: 1299, savingInr: 150, gift: true },
     { minOrderInr: 0, savingInr: 100, gift: false },
   ],
+  // An order that already took a welcome bonus (WELCOME150 at checkout, the
+  // same code applied inside COD King's popup, or a Flow W private welcome
+  // code) is offered this instead of a tier. Owner 2026-12-09: "pay online and
+  // get Rs 150 off" straight after a Rs 150 welcome reads as a price that was
+  // never real, and #1252/#1263 show customers took both. Rs 50 is the COD fee
+  // itself, so with removeCodFee the offer is simply "skip the COD fee".
+  prepaidAfterWelcome: { savingInr: 50, gift: false },
+  welcomeCodePrefix: 'WELCOME',
   removeCodFee: true,
 
   // Flow A timings (minutes/hours)

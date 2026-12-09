@@ -184,6 +184,7 @@ const ORDER_FIELDS = `
   cancelledAt
   displayFinancialStatus
   paymentGatewayNames
+  discountCodes
   netPaymentSet { shopMoney { amount currencyCode } }
   currentTotalPriceSet { shopMoney { amount currencyCode } }
   totalPriceSet { shopMoney { amount currencyCode } }

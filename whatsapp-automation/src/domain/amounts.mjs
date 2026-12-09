@@ -34,6 +34,19 @@ export function pickTier(orderValuePaise, rules) {
   return tiers.find((t) => orderValuePaise >= t.minOrderInr * 100) || { savingInr: 0, gift: false };
 }
 
+/**
+ * Did this order already take a welcome bonus? A WELCOME* code by either route
+ * (see normalizeOrder's discountNames), or a Flow W private code, whose string
+ * looks like a cart recovery code and is told apart by the tag Flow W puts on
+ * the order the moment it is placed (minutes before the first COD message).
+ */
+export function usedWelcome(n, rules) {
+  const prefix = String(rules.welcomeCodePrefix || '').toUpperCase();
+  if (prefix && (n.discountNames || []).some((c) => String(c).toUpperCase().startsWith(prefix))) return true;
+  const tag = rules.subscriberOffer?.convertedTag;
+  return Boolean(tag && (n.tags || []).includes(tag));
+}
+
 export function computeAmounts(n, rules) {
   const removeCod = rules.removeCodFee;
   const codFeePaise = n.codFeePaise || 0;
@@ -43,7 +56,8 @@ export function computeAmounts(n, rules) {
 
   // Order value for tiering: the merchandise total, with the COD fee taken out.
   const orderValuePaise = Math.max(0, n.currentTotalPaise - codFeePaise);
-  const tier = pickTier(orderValuePaise, rules);
+  const welcomeUsed = usedWelcome(n, rules);
+  const tier = welcomeUsed && rules.prepaidAfterWelcome ? rules.prepaidAfterWelcome : pickTier(orderValuePaise, rules);
 
   // The COD fee we stop charging counts toward the promised saving, so the
   // customer saves exactly the tier amount and not that plus the fee.
@@ -64,6 +78,7 @@ export function computeAmounts(n, rules) {
     orderValuePaise,
     savingInr: tier.savingInr,
     gift: Boolean(tier.gift),
+    welcomeUsed,
     currentTotalPaise: n.currentTotalPaise,
   };
 }
