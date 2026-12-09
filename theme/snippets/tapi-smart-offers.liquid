@@ -39,6 +39,7 @@
   assign best_general_save = 0
   assign next_need = 0
   assign next_pct = 0
+  assign next_kind = ''
 
   for i in (1..4)
     assign base = 'tapi_offer' | append: i
@@ -86,15 +87,17 @@
     endif
 
     comment
-      Next quantity tier still within reach (percentage offers only): the
-      smallest min-items above what is in the bag. Powers the "add one more
-      piece" nudge so the shopper sees the upside of the next tier.
+      Next quantity tier still within reach: the smallest min-items above what
+      is in the bag. Powers the "add one more piece" nudge so the shopper sees
+      the upside of the next tier. Percent or fixed rupees (BUY2/BUY3 are
+      fixed amounts since 2026-12-09).
     endcomment
-    if o_kind != 'amount' and o_minq > o_items and o_total >= o_mins
+    if o_minq > o_items and o_total >= o_mins
       assign this_need = o_minq | minus: o_items
       if next_need == 0 or this_need < next_need
         assign next_need = this_need
         assign next_pct = o_val
+        assign next_kind = o_kind
       endif
     endif
   endfor
@@ -122,7 +125,7 @@
     {%- if next_need > 0 and next_pct > 0 -%}
       <p class="tapi-offers__nudge">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" focusable="false"><path d="M8 3.3v9.4M3.3 8h9.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        Add {{ next_need }} more piece{% if next_need > 1 %}s{% endif %} to unlock {{ next_pct }}% off
+        Add {{ next_need }} more piece{% if next_need > 1 %}s{% endif %} to unlock {% if next_kind == 'amount' %}&#8377;{{ next_pct }}{% else %}{{ next_pct }}%{% endif %} off
       </p>
     {%- endif -%}
     <ul class="tapi-offers__list" role="list">

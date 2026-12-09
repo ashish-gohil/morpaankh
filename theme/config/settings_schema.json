@@ -1534,7 +1534,7 @@
         "type": "text",
         "id": "tapi_offer1_label",
         "label": "Label",
-        "default": "Buy 2 pieces, save 10% on your order"
+        "default": "Buy 2 pieces, save ₹250 on your order"
       },
       {
         "type": "select",
@@ -1544,13 +1544,13 @@
           { "value": "percent", "label": "Percentage off order" },
           { "value": "amount", "label": "Fixed amount off (₹)" }
         ],
-        "default": "percent"
+        "default": "amount"
       },
       {
         "type": "number",
         "id": "tapi_offer1_value",
         "label": "Value (percent or ₹)",
-        "default": 10
+        "default": 250
       },
       {
         "type": "number",
@@ -1592,7 +1592,7 @@
         "type": "text",
         "id": "tapi_offer2_label",
         "label": "Label",
-        "default": "Buy 3 pieces, save 15% on your order"
+        "default": "Buy 3 pieces, save ₹350 on your order"
       },
       {
         "type": "select",
@@ -1602,13 +1602,13 @@
           { "value": "percent", "label": "Percentage off order" },
           { "value": "amount", "label": "Fixed amount off (₹)" }
         ],
-        "default": "percent"
+        "default": "amount"
       },
       {
         "type": "number",
         "id": "tapi_offer2_value",
         "label": "Value (percent or ₹)",
-        "default": 15
+        "default": 350
       },
       {
         "type": "number",
