@@ -285,12 +285,13 @@ export const RULES = {
       { upToInr: 2000, maxInr: 200 },
       /*
        * Rs 300 on the biggest bags, owner's call 2026-10-20, and it exists to
-       * answer BUY2. BUY2 is a PERCENTAGE, so on a two piece bag it outruns a
-       * flat ceiling and we have nothing better to put on the table: at
-       * Rs 2,698 it already gives Rs 269.80. Rs 300 beats that. It stops
-       * beating it around Rs 3,000, and BUY3's 15% is out of reach at any bag
-       * size, so those carts stay silent on purpose rather than carry a code
-       * worse than the one on the cart page.
+       * answer BUY2. Since 2026-12-09 BUY2 is a flat Rs 250 and BUY3 a flat
+       * Rs 350 (owner capped them; they were 10% and 15%). Rs 300 is exactly
+       * BUY2 + beatPublicByInr, so every two piece bag above Rs 2,000 can be
+       * offered it. BUY3 + 50 is Rs 400, over this ceiling, so three piece
+       * carts stay silent on purpose rather than carry a code worse than the
+       * one on the cart page. Raising BUY2 above Rs 250 silences two piece
+       * carts too unless this ceiling rises with it.
        */
       { upToInr: null, maxInr: 300 },
     ],
